@@ -107,17 +107,52 @@ class CatalogVariant {
 }
 
 class CatalogMedia {
-  const CatalogMedia({required this.url, this.alt, this.width, this.height});
+  const CatalogMedia({
+    required this.url,
+    this.alt,
+    this.width,
+    this.height,
+    this.webpSources = '',
+  });
   factory CatalogMedia.fromJson(Map<String, dynamic> json) => CatalogMedia(
     url: json['url'] as String? ?? '',
     alt: json['alt'] as String?,
     width: (json['width'] as num?)?.toInt(),
     height: (json['height'] as num?)?.toInt(),
+    webpSources: _map(json['sources'])['webp'] as String? ?? '',
   );
   final String url;
   final String? alt;
   final int? width;
   final int? height;
+  final String webpSources;
+
+  /// Use the smallest available WebP derivative that meets the decode width.
+  /// Ignore malformed entries; the original remains the fallback.
+  String urlForWidth(int pixels) {
+    final candidates = <(int, String)>[];
+    for (final source in webpSources.split(',')) {
+      final match = RegExp(r'^\s*(\S+)\s+(\d+)w\s*$').firstMatch(source);
+      if (match == null) continue;
+      final candidate = match.group(1)!;
+      final size = int.tryParse(match.group(2)!);
+      final uri = Uri.tryParse(candidate);
+      if (size == null ||
+          size <= 0 ||
+          uri == null ||
+          uri.scheme != 'https' ||
+          !uri.hasAuthority ||
+          uri.userInfo.isNotEmpty) {
+        continue;
+      }
+      candidates.add((size, candidate));
+    }
+    if (candidates.isEmpty) return url;
+    candidates.sort((a, b) => a.$1.compareTo(b.$1));
+    return candidates
+        .firstWhere((item) => item.$1 >= pixels, orElse: () => candidates.last)
+        .$2;
+  }
 }
 
 Map<String, dynamic> _map(Object? value) =>

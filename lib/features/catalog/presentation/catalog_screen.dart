@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../application/catalog_controller.dart';
 import '../domain/catalog_models.dart';
+import 'catalog_image.dart';
 
 class CatalogScreen extends ConsumerWidget {
   const CatalogScreen({super.key});
@@ -14,6 +15,7 @@ class CatalogScreen extends ConsumerWidget {
     final strings = AppLocalizations.of(context);
     final catalog = ref.watch(catalogControllerProvider);
     final categories = ref.watch(catalogCategoriesProvider);
+    final controller = ref.read(catalogControllerProvider.notifier);
     return Scaffold(
       appBar: AppBar(
         title: Text(strings.text('shop')),
@@ -25,81 +27,74 @@ class CatalogScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: catalog.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => _ErrorView(
-          message: error.toString(),
-          onRetry: () => ref.read(catalogControllerProvider.notifier).refresh(),
-          label: strings.text('retry'),
-        ),
-        data: (products) => RefreshIndicator(
-          onRefresh: () =>
-              ref.read(catalogControllerProvider.notifier).refresh(),
-          child: ListView(
-            children: [
-              SizedBox(
-                height: 58,
-                child: categories.when(
-                  data: (items) => ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
+      body: Column(
+        children: [
+          SizedBox(
+            height: 58,
+            child: categories.when(
+              data: (items) => ListView.builder(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                itemCount: items.length + 1,
+                itemBuilder: (context, index) {
+                  final category = index == 0 ? null : items[index - 1];
+                  final slug = category?.slug;
+                  return Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: ChoiceChip(
+                      label: Text(category?.name ?? strings.text('all')),
+                      selected: controller.selectedCategory == slug,
+                      onSelected: !controller.canFilter
+                          ? null
+                          : (_) => controller.filterByCategory(slug),
                     ),
-                    children: [
-                      ChoiceChip(
-                        label: Text(strings.text('all')),
-                        selected:
-                            ref
-                                .read(catalogControllerProvider.notifier)
-                                .selectedCategory ==
-                            null,
-                        onSelected: (_) => ref
-                            .read(catalogControllerProvider.notifier)
-                            .filterByCategory(null),
-                      ),
-                      ...items.map(
-                        (category) => Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: ChoiceChip(
-                            label: Text(category.name),
-                            selected:
-                                ref
-                                    .read(catalogControllerProvider.notifier)
-                                    .selectedCategory ==
-                                category.slug,
-                            onSelected: (_) => ref
-                                .read(catalogControllerProvider.notifier)
-                                .filterByCategory(category.slug),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  loading: () => const SizedBox.shrink(),
-                  error: (_, _) => const SizedBox.shrink(),
+                  );
+                },
+              ),
+              loading: () => const SizedBox.shrink(),
+              error: (_, _) => TextButton(
+                onPressed: () => ref.invalidate(catalogCategoriesProvider),
+                child: Text(strings.text('retry')),
+              ),
+            ),
+          ),
+          if (catalog.isLoading) const LinearProgressIndicator(),
+          Expanded(
+            child: catalog.when(
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (error, _) => _ErrorView(
+                message: error.toString(),
+                onRetry: controller.refresh,
+                label: strings.text('retry'),
+              ),
+              data: (products) => RefreshIndicator(
+                onRefresh: controller.refresh,
+                child: ListView.builder(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  itemCount: products.isEmpty ? 1 : products.length,
+                  itemBuilder: (context, index) {
+                    if (products.isEmpty) {
+                      return SizedBox(
+                        height: 180,
+                        child: Center(child: Text(strings.text('noProducts'))),
+                      );
+                    }
+                    final product = products[index];
+                    return Padding(
+                      key: ValueKey(product.slug),
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: _ProductTile(product: product),
+                    );
+                  },
                 ),
               ),
-              if (products.isEmpty)
-                SizedBox(
-                  height: 180,
-                  child: Center(child: Text(strings.text('noProducts'))),
-                )
-              else
-                ...products.asMap().entries.map(
-                  (entry) => Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      entry.key == 0 ? 8 : 0,
-                      16,
-                      12,
-                    ),
-                    child: _ProductTile(product: entry.value),
-                  ),
-                ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -120,11 +115,7 @@ class _ProductTile extends StatelessWidget {
         height: 72,
         child: product.primaryMedia == null
             ? const Icon(Icons.checkroom, size: 40)
-            : Image.network(
-                product.primaryMedia!.url,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const Icon(Icons.broken_image),
-              ),
+            : CatalogImage(media: product.primaryMedia!, width: 72, height: 72),
       ),
       title: Text(product.name),
       subtitle: Text('${product.priceMinor / 100} ${product.currency}'),

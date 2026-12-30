@@ -6,6 +6,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../config/app_config.dart';
 import '../security/token_store.dart';
 import 'api_exception.dart';
+import 'retry_policy.dart';
 
 class ApiClient {
   ApiClient({required AppConfig config, required TokenStore tokenStore})
@@ -22,17 +23,39 @@ class ApiClient {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await _tokenStore.read();
-          final info = await PackageInfo.fromPlatform();
-          options.headers.addAll({
-            'Accept-Language': _supportedLocale(),
-            'X-App-Version': info.version,
-            if (token != null) 'Authorization': 'Bearer $token',
-          });
-          handler.next(options);
+          try {
+            // Initialize package metadata once; avoid serial platform-channel
+            // requests for each catalogue image or authenticated request.
+            final versionFuture = _appVersion ??= _readAppVersion();
+            final token = options.extra['publicCatalogRead'] == true
+                ? null
+                : await _tokenStore.read();
+            options.headers.addAll({
+              'Accept-Language': _supportedLocale(),
+              'X-App-Version': await versionFuture,
+              if (token != null) 'Authorization': 'Bearer $token',
+            });
+            handler.next(options);
+          } catch (error) {
+            handler.reject(DioException(requestOptions: options, error: error));
+          }
         },
         onError: (error, handler) async {
-          if (error.response?.statusCode == 401) await _tokenStore.clear();
+          // Only clear the exact rejected authenticated session, not a public
+          // request or a newer login completed while this request was pending.
+          if (error.response?.statusCode == 401) {
+            final sent = error.requestOptions.headers['Authorization'];
+            if (sent is String && sent.startsWith('Bearer ')) {
+              try {
+                final current = await _tokenStore.read();
+                if (current != null && sent == 'Bearer $current') {
+                  await _tokenStore.clear();
+                }
+              } catch (_) {
+                // The original HTTP failure still needs to reach the caller.
+              }
+            }
+          }
           handler.next(error);
         },
       ),
@@ -41,6 +64,16 @@ class ApiClient {
 
   final Dio _dio;
   final TokenStore _tokenStore;
+  Future<String>? _appVersion;
+
+  Future<String> _readAppVersion() async {
+    try {
+      return (await PackageInfo.fromPlatform()).version;
+    } catch (_) {
+      // Metadata is informational, not an authentication credential.
+      return 'unknown';
+    }
+  }
 
   Future<Map<String, dynamic>> get(String path) => _request('GET', path);
 
@@ -64,7 +97,10 @@ class ApiClient {
       final response = await _dio.request<Map<String, dynamic>>(
         '/$locale${path.startsWith('/') ? path : '/$path'}',
         data: data,
-        options: Options(method: method),
+        options: Options(
+          method: method,
+          extra: {'publicCatalogRead': isPublicCatalogRead(method, path)},
+        ),
       );
       return response.data ?? const {};
     } on DioException catch (error) {
@@ -73,7 +109,9 @@ class ApiClient {
           ? body
           : const <String, dynamic>{};
       throw ApiException(
-        map['message'] as String? ?? 'Unable to connect to KabulFit.',
+        error.response?.headers.value('cf-mitigated') == 'challenge'
+            ? 'KabulFit API is temporarily unavailable. Please try again later.'
+            : map['message'] as String? ?? 'Unable to connect to KabulFit.',
         statusCode: error.response?.statusCode,
         validationErrors: _validationErrors(map['errors']),
       );

@@ -9,6 +9,7 @@ import '../../commerce/application/commerce_controller.dart';
 import '../../commerce/presentation/commerce_ui.dart';
 import '../application/catalog_controller.dart';
 import '../domain/catalog_models.dart';
+import 'catalog_image.dart';
 
 class ProductDetailScreen extends ConsumerStatefulWidget {
   const ProductDetailScreen({required this.slug, super.key});
@@ -92,15 +93,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                 children: [
                   if (item.primaryMedia != null &&
                       item.primaryMedia!.url.isNotEmpty)
-                    Image.network(
-                      item.primaryMedia!.url,
-                      height: 280,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => const SizedBox(
-                        height: 280,
-                        child: Icon(Icons.broken_image, size: 64),
-                      ),
-                    ),
+                    CatalogImage(media: item.primaryMedia!, height: 280),
                   const SizedBox(height: 20),
                   Text(
                     item.name,
