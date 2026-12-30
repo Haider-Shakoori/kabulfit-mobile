@@ -46,7 +46,10 @@ class HomeScreen extends ConsumerWidget {
                   style: Theme.of(context).textTheme.displaySmall,
                 ),
                 const SizedBox(height: 16),
-                Text(strings.text('comingSoon'), textAlign: TextAlign.center),
+                FilledButton(
+                  onPressed: () => context.push('/shop'),
+                  child: Text(strings.text('shop')),
+                ),
               ],
             ),
           ),
@@ -54,6 +57,10 @@ class HomeScreen extends ConsumerWidget {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: 0,
+        onDestinationSelected: (index) {
+          if (index == 1) context.go('/shop');
+          if (index == 2) context.push(session == null ? '/login' : '/account');
+        },
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.home_outlined),

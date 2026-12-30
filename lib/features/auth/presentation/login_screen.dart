@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/localization/app_localizations.dart';
+import '../../commerce/presentation/commerce_ui.dart';
 import '../application/auth_controller.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -22,6 +23,140 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     _email.dispose();
     _password.dispose();
     super.dispose();
+  }
+
+  Future<void> _register() async {
+    final s = AppLocalizations.of(context);
+    final name = TextEditingController();
+    final email = TextEditingController(text: _email.text);
+    final password = TextEditingController();
+    final confirmation = TextEditingController();
+    try {
+      final repository = ref.read(authRepositoryProvider);
+      final result = await showSaveDialog(
+        context,
+        SaveDialog(
+          title: s.text('createAccount'),
+          fields: [
+            TextFormField(
+              controller: name,
+              decoration: InputDecoration(labelText: s.text('name')),
+              validator: (v) => requiredText(v, s),
+            ),
+            TextFormField(
+              controller: email,
+              keyboardType: TextInputType.emailAddress,
+              decoration: InputDecoration(labelText: s.text('email')),
+              validator: (v) =>
+                  v == null || !v.contains('@') ? s.text('invalidEmail') : null,
+            ),
+            TextFormField(
+              controller: password,
+              obscureText: true,
+              decoration: InputDecoration(labelText: s.text('password')),
+              validator: (v) =>
+                  v == null || v.length < 12 ? s.text('invalidPassword') : null,
+            ),
+            TextFormField(
+              controller: confirmation,
+              obscureText: true,
+              decoration: InputDecoration(labelText: s.text('confirmPassword')),
+              validator: (v) =>
+                  v != password.text ? s.text('passwordMismatch') : null,
+            ),
+          ],
+          save: () async {
+            await repository.register(
+              name: name.text.trim(),
+              email: email.text.trim(),
+              password: password.text,
+              passwordConfirmation: confirmation.text,
+            );
+          },
+        ),
+      );
+      if (mounted && result == true) {
+        ref.invalidate(authControllerProvider);
+        context.go('/');
+      }
+    } finally {
+      name.dispose();
+      email.dispose();
+      password.dispose();
+      confirmation.dispose();
+    }
+  }
+
+  Future<void> _reset({required bool finish}) async {
+    final s = AppLocalizations.of(context);
+    final email = TextEditingController(text: _email.text);
+    final token = TextEditingController();
+    final password = TextEditingController();
+    final confirmation = TextEditingController();
+    final repository = ref.read(authRepositoryProvider);
+    try {
+      final result = await showSaveDialog(
+        context,
+        SaveDialog(
+          title: s.text(finish ? 'resetPassword' : 'forgotPassword'),
+          fields: [
+            TextFormField(
+              controller: email,
+              keyboardType: TextInputType.emailAddress,
+              decoration: InputDecoration(labelText: s.text('email')),
+              validator: (v) =>
+                  v == null || !v.contains('@') ? s.text('invalidEmail') : null,
+            ),
+            if (finish) ...[
+              TextFormField(
+                controller: token,
+                decoration: InputDecoration(labelText: s.text('resetToken')),
+                validator: (v) => requiredText(v, s),
+              ),
+              TextFormField(
+                controller: password,
+                obscureText: true,
+                decoration: InputDecoration(labelText: s.text('password')),
+                validator: (v) => v == null || v.length < 12
+                    ? s.text('invalidPassword')
+                    : null,
+              ),
+              TextFormField(
+                controller: confirmation,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: s.text('confirmPassword'),
+                ),
+                validator: (v) =>
+                    v != password.text ? s.text('passwordMismatch') : null,
+              ),
+            ],
+          ],
+          save: () async {
+            if (finish) {
+              await repository.resetPassword(
+                token: token.text.trim(),
+                email: email.text.trim(),
+                password: password.text,
+                confirmation: confirmation.text,
+              );
+            } else {
+              await repository.requestPasswordReset(email.text);
+            }
+          },
+        ),
+      );
+      if (mounted && result == true && !finish) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(s.text('resetSent'))));
+      }
+    } finally {
+      email.dispose();
+      token.dispose();
+      password.dispose();
+      confirmation.dispose();
+    }
   }
 
   @override
@@ -99,6 +234,22 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: auth.isLoading
                           ? const CircularProgressIndicator.adaptive()
                           : Text(strings.text('signIn')),
+                    ),
+                    TextButton(
+                      onPressed: auth.isLoading ? null : _register,
+                      child: Text(strings.text('createAccount')),
+                    ),
+                    TextButton(
+                      onPressed: auth.isLoading
+                          ? null
+                          : () => _reset(finish: false),
+                      child: Text(strings.text('forgotPassword')),
+                    ),
+                    TextButton(
+                      onPressed: auth.isLoading
+                          ? null
+                          : () => _reset(finish: true),
+                      child: Text(strings.text('resetPassword')),
                     ),
                     TextButton(
                       onPressed: () => context.go('/'),

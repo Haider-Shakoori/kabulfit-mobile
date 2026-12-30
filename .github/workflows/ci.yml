@@ -28,7 +28,18 @@ jobs:
       - run: flutter analyze --fatal-infos
       - run: flutter test --coverage
       - name: Build development APK
-        run: flutter build apk --debug --flavor dev -t lib/main_dev.dart
+        run: flutter build apk --debug --flavor dev -t lib/main_dev.dart --dart-define=API_BASE_URL=https://kabulfit.com/api/v1
+      - name: Build staging APK
+        run: flutter build apk --debug --flavor staging -t lib/main_staging.dart --dart-define=API_BASE_URL=https://kabulfit.com/api/v1
+      - name: Retain Android QA APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: kabulfit-android-qa
+          path: |
+            build/app/outputs/flutter-apk/app-dev-debug.apk
+            build/app/outputs/flutter-apk/app-staging-debug.apk
+          if-no-files-found: error
+          retention-days: 7
 
   android-release:
     runs-on: ubuntu-latest
@@ -44,7 +55,7 @@ jobs:
         run: >-
           flutter build apk --release --flavor production
           -t lib/main_production.dart
-          --dart-define=API_BASE_URL=https://example.invalid/api/v1
+          --dart-define=API_BASE_URL=https://kabulfit.com/api/v1
 
   ios-compile:
     runs-on: macos-latest
@@ -60,4 +71,4 @@ jobs:
         run: >-
           flutter build ios --release --no-codesign
           -t lib/main_production.dart
-          --dart-define=API_BASE_URL=https://example.invalid/api/v1
+          --dart-define=API_BASE_URL=https://kabulfit.com/api/v1

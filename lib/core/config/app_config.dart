@@ -12,9 +12,7 @@ class AppConfig {
     const rawApiUrl = String.fromEnvironment('API_BASE_URL');
     const sentryDsn = String.fromEnvironment('SENTRY_DSN');
     const analyticsEnabled = bool.fromEnvironment('ANALYTICS_ENABLED');
-    final fallback = flavor == AppFlavor.dev
-        ? 'http://10.0.2.2:8000/api/v1'
-        : '';
+    const fallback = 'https://kabulfit.com/api/v1';
     final uri = Uri.tryParse(rawApiUrl.isEmpty ? fallback : rawApiUrl);
 
     if (uri == null || !uri.isAbsolute) {

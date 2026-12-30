@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kabulfit_mobile/core/device/device_identity.dart';
 import 'package:kabulfit_mobile/core/network/api_client.dart';
+import 'package:kabulfit_mobile/core/network/api_exception.dart';
 import 'package:kabulfit_mobile/core/security/token_store.dart';
 import 'package:kabulfit_mobile/features/auth/data/auth_repository.dart';
 import 'package:mocktail/mocktail.dart';
@@ -57,6 +58,70 @@ void main() {
     expect(sent['platform'], 'android');
     expect(sent['device_uuid'], 'synthetic-device');
   });
+  test('register uses device identity and password confirmation', () async {
+    when(
+      () => client.post('/auth/register', data: any(named: 'data')),
+    ).thenAnswer(
+      (_) async => {
+        'data': {'token': 'synthetic-token', 'user': user},
+      },
+    );
+    await repository.register(
+      name: 'QA',
+      email: user['email']!,
+      password: 'synthetic-pass',
+      passwordConfirmation: 'synthetic-pass',
+    );
+    final sent =
+        verify(
+              () => client.post(
+                '/auth/register',
+                data: captureAny(named: 'data'),
+              ),
+            ).captured.single
+            as Map<String, dynamic>;
+    expect(sent['password_confirmation'], 'synthetic-pass');
+    expect(sent['platform'], 'android');
+    verify(() => tokens.write('synthetic-token')).called(1);
+  });
+  test('reset and verification use the documented auth endpoints', () async {
+    when(
+      () =>
+          client.post('/auth/forgot-password', data: {'email': user['email']}),
+    ).thenAnswer((_) async => {});
+    when(
+      () => client.post('/auth/reset-password', data: any(named: 'data')),
+    ).thenAnswer((_) async => {});
+    when(
+      () => client.post('/auth/email/verification-notification'),
+    ).thenAnswer((_) async => {});
+    await repository.requestPasswordReset(user['email']!);
+    await repository.resetPassword(
+      token: 'qa-token',
+      email: user['email']!,
+      password: 'new-password',
+      confirmation: 'new-password',
+    );
+    await repository.sendVerificationNotification();
+    verify(
+      () =>
+          client.post('/auth/forgot-password', data: {'email': user['email']}),
+    ).called(1);
+    verify(
+      () => client.post(
+        '/auth/reset-password',
+        data: {
+          'token': 'qa-token',
+          'email': user['email'],
+          'password': 'new-password',
+          'password_confirmation': 'new-password',
+        },
+      ),
+    ).called(1);
+    verify(
+      () => client.post('/auth/email/verification-notification'),
+    ).called(1);
+  });
   test('restores a migrated token using the account contract', () async {
     when(
       () => tokens.read(),
@@ -69,10 +134,23 @@ void main() {
     when(
       () => tokens.read(),
     ).thenAnswer((_) async => 'synthetic-expired-token');
-    when(() => client.get('/account')).thenThrow(Exception('401'));
+    when(
+      () => client.get('/account'),
+    ).thenThrow(const ApiException('Expired token', statusCode: 401));
     expect(await repository.restore(), isNull);
     verify(() => tokens.clear()).called(1);
   });
+  test(
+    'retains the token when Cloudflare challenges account restore',
+    () async {
+      when(() => tokens.read()).thenAnswer((_) async => 'synthetic-token');
+      when(
+        () => client.get('/account'),
+      ).thenThrow(const ApiException('Challenge', statusCode: 403));
+      await expectLater(repository.restore(), throwsA(isA<ApiException>()));
+      verifyNever(() => tokens.clear());
+    },
+  );
   test(
     'logout clears local credentials even during a network failure',
     () async {

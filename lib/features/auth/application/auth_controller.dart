@@ -29,7 +29,10 @@ class AuthController extends AsyncNotifier<AuthSession?> {
   }
 
   Future<void> signOut() async {
-    await ref.read(authRepositoryProvider).signOut();
-    state = const AsyncData(null);
+    try {
+      await ref.read(authRepositoryProvider).signOut();
+    } finally {
+      state = const AsyncData(null);
+    }
   }
 }
