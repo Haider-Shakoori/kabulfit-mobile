@@ -19,11 +19,21 @@ concurrency:
 jobs:
   ios-testflight:
     name: Build signed iOS app
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+
+      - name: Verify Xcode and iOS SDK
+        run: |
+          xcodebuild -version
+          sdk_version=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "iOS SDK: $sdk_version"
+          if [ "${sdk_version%%.*}" -lt 26 ]; then
+            echo "::error::App Store Connect requires iOS SDK 26 or later"
+            exit 1
+          fi
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -129,7 +139,8 @@ jobs:
 
       - name: Build signed iOS IPA
         run: |
-          build_number=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          build_number=$(date -u +%Y%m%d%H%M)
+          echo "EXPECTED_BUILD_NUMBER=$build_number" >> "$GITHUB_ENV"
           flutter build ipa --release \
             --target=lib/main_production.dart \
             --build-name=1.0.0 \
@@ -146,6 +157,23 @@ jobs:
             exit 1
           fi
           echo "path=$ipa_file" >> "$GITHUB_OUTPUT"
+
+      - name: Verify exported IPA metadata
+        env:
+          IPA_PATH: ${{ steps.ipa.outputs.path }}
+        run: |
+          python3 <<'PY'
+          import os, plistlib, zipfile
+          with zipfile.ZipFile(os.environ["IPA_PATH"]) as archive:
+              path = next(p for p in archive.namelist() if p.startswith("Payload/") and p.count("/") == 2 and p.endswith(".app/Info.plist"))
+              info = plistlib.loads(archive.read(path))
+          assert info["CFBundleIdentifier"] == "af.kabulfit.mobile", info["CFBundleIdentifier"]
+          assert info["CFBundleShortVersionString"] == "1.0.0", info["CFBundleShortVersionString"]
+          assert info["CFBundleVersion"] == os.environ["EXPECTED_BUILD_NUMBER"], info["CFBundleVersion"]
+          sdk = info.get("DTSDKName", "")
+          assert sdk.startswith("iphoneos") and int(sdk.removeprefix("iphoneos").split(".")[0]) >= 26, sdk
+          print("Validated version", info["CFBundleShortVersionString"], "build", info["CFBundleVersion"], "SDK", sdk)
+          PY
 
       - name: Upload to TestFlight (opt-in)
         if: ${{ inputs.publish }}
