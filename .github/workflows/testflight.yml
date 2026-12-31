@@ -19,7 +19,7 @@ concurrency:
 jobs:
   ios-testflight:
     name: Build signed iOS app
-    runs-on: macos-26-xlarge
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - name: Checkout source
