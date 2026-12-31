@@ -19,7 +19,11 @@ Future<void> main() async {
     height: 1024,
     interpolation: img.Interpolation.cubic,
   );
-  // Apple requires the marketing icon to be fully opaque; keep the exact RGB artwork.\n  for (final pixel in icon) {\n    pixel.a = 255;\n  }\n  const output = 'assets/brand/kabulfit-icon-square.png';
+  // Apple requires the marketing icon to be fully opaque; keep the exact RGB artwork.
+  for (final pixel in icon) {
+    pixel.a = 255;
+  }
+  const output = 'assets/brand/kabulfit-icon-square.png';
   await File(output).writeAsBytes(img.encodePng(icon));
   stdout.writeln('Prepared exact KabulFit brand icon at 1024x1024: $output');
 }
