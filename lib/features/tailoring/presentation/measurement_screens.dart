@@ -323,7 +323,9 @@ class _NewMeasurementProfileScreenState
                             return null;
                           }
                           final number = double.tryParse(raw?.trim() ?? '');
-                          final min = double.tryParse(item['min']?.toString() ?? '') ?? 0;
+                          final min =
+                              double.tryParse(item['min']?.toString() ?? '') ??
+                              0;
                           final max =
                               double.tryParse(item['max']?.toString() ?? '') ??
                               double.infinity;
@@ -343,8 +345,10 @@ class _NewMeasurementProfileScreenState
                   : () async {
                       FocusScope.of(context).unfocus();
                       if (!form.currentState!.validate()) {
-                        setState(() => saveError =
-                            'Please correct the highlighted fields above, including the profile name.');
+                        setState(
+                          () => saveError =
+                              'Please correct the highlighted fields above, including the profile name.',
+                        );
                         if (scrollController.hasClients) {
                           await scrollController.animateTo(
                             0,
@@ -381,7 +385,9 @@ class _NewMeasurementProfileScreenState
                         if (mounted) {
                           setState(() => saveError = error.toString());
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Unable to save measurements: $error')),
+                            SnackBar(
+                                content: Text('Unable to save measurements: $error'),
+                              ),
                           );
                         }
                       } finally {
