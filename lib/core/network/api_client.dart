@@ -33,6 +33,7 @@ class ApiClient {
             options.headers.addAll({
               'Accept-Language': _supportedLocale(),
               'X-App-Version': await versionFuture,
+              'User-Agent': 'KabulFitMobile/${await versionFuture}',
               if (token != null) 'Authorization': 'Bearer $token',
             });
             handler.next(options);
