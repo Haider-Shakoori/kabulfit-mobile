@@ -5,7 +5,7 @@ import 'package:image/image.dart' as img;
 /// Uses the exact red-background KabulFit brand icon and prepares Apple's
 /// required 1024x1024 marketing icon without changing its artwork.
 Future<void> main() async {
-  final source = File('assets/brand/kabulfit-original-logo.png');
+  final source = File('assets/brand/kabulfit-app-symbol.png');
   if (!source.existsSync()) {
     throw StateError('Missing KabulFit brand icon: ${source.path}');
   }
