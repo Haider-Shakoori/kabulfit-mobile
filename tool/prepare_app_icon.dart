@@ -5,9 +5,9 @@ import 'package:image/image.dart' as img;
 /// Builds a non-transparent, square launcher master from KabulFit's original
 /// wordmark logo used by the legacy TestFlight build.
 Future<void> main() async {
-  final source = File('assets/brand/kabulfit-original-logo.png');
+  final source = File('ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-60x60@3x.png');
   if (!source.existsSync()) {
-    throw StateError('Missing KabulFit original logo: ${source.path}');
+    throw StateError('Missing legacy KabulFit red-background brand icon: ${source.path}');
   }
   final decoded = img.decodePng(await source.readAsBytes());
   if (decoded == null) {
@@ -29,5 +29,5 @@ Future<void> main() async {
   );
   const output = 'assets/brand/kabulfit-icon-square.png';
   await File(output).writeAsBytes(img.encodePng(canvas));
-  stdout.writeln('Prepared original-logo 1024px launcher master: $output');
+  stdout.writeln('Prepared legacy brand icon 1024px launcher master: $output');
 }
