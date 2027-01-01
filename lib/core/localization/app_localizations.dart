@@ -78,8 +78,7 @@ class AppLocalizations {
       'checkoutNoShipping': 'No shipping methods are available for this cart.',
       'checkoutShipping': 'Shipping',
       'checkoutSubtotal': 'Cart subtotal before shipping or discounts',
-      'checkoutNotice':
-          'KabulFit calculates shipping, discounts and your final total. Creating an order reserves stock; canceling payment does not restore the cart.',
+      'checkoutNotice': 'KabulFit calculates shipping, discounts and your final total. Creating an order reserves stock; canceling payment does not restore the cart.',
       'checkoutPending': 'Payment is not yet confirmed for order',
       'checkoutReview': 'Review order status',
       'checkoutPreparing': 'Preparing payment…',
@@ -87,8 +86,7 @@ class AppLocalizations {
       'checkoutUnconfigured':
           'Stripe is not configured for this build. Checkout is unavailable.',
       'checkoutConfirm': 'Place your order?',
-      'checkoutConfirmBody':
-          'KabulFit will create a pending order and reserve stock before Stripe opens. Canceling the payment sheet does not restore the cart.',
+      'checkoutConfirmBody': 'KabulFit will create a pending order and reserve stock before Stripe opens. Canceling the payment sheet does not restore the cart.',
       'checkoutNotNow': 'Not now',
       'checkoutContinue': 'Continue',
       'checkoutSubmitted':
@@ -171,7 +169,8 @@ class AppLocalizations {
       'signInShop': 'برای خرید وارد شوید',
       'emptyCart': 'سبد خرید خالی است — محصولات را ببینید',
       'guestCartTitle': 'سبد خرید شما منتظر است',
-      'guestCartSubtitle': 'برای نگهداری محصولات خود در دستگاه‌های مختلف وارد شوید',
+      'guestCartSubtitle':
+          'برای نگهداری محصولات خود در دستگاه‌های مختلف وارد شوید',
       'guestCartContinueShopping': 'ادامه خرید',
       'guestCartBrowseTailoring': 'خیاطی را ببینید',
       'emptyWishlist': 'هنوز محصولی ذخیره نشده است',
@@ -199,16 +198,14 @@ class AppLocalizations {
       'checkoutNoShipping': 'برای این سبد خرید روش ارسال موجود نیست.',
       'checkoutShipping': 'ارسال',
       'checkoutSubtotal': 'جمع سبد پیش از ارسال و تخفیف',
-      'checkoutNotice':
-          'هزینه ارسال، تخفیف‌ها و مبلغ نهایی توسط کابل‌فِت محاسبه می‌شود. ثبت سفارش موجودی را رزرو می‌کند؛ لغو پرداخت سبد خرید را برنمی‌گرداند.',
+      'checkoutNotice': 'هزینه ارسال، تخفیف‌ها و مبلغ نهایی توسط کابل‌فِت محاسبه می‌شود. ثبت سفارش موجودی را رزرو می‌کند؛ لغو پرداخت سبد خرید را برنمی‌گرداند.',
       'checkoutPending': 'پرداخت این سفارش هنوز تأیید نشده است',
       'checkoutReview': 'بررسی وضعیت سفارش',
       'checkoutPreparing': 'آماده‌سازی پرداخت…',
       'checkoutPay': 'ادامه به پرداخت امن',
       'checkoutUnconfigured': 'پرداخت استرایپ در این نسخه تنظیم نشده است.',
       'checkoutConfirm': 'سفارش ثبت شود؟',
-      'checkoutConfirmBody':
-          'کابل‌فِت پیش از باز شدن استرایپ سفارش در انتظار ایجاد می‌کند و موجودی را رزرو می‌کند. لغو پرداخت سبد خرید را برنمی‌گرداند.',
+      'checkoutConfirmBody': 'کابل‌فِت پیش از باز شدن استرایپ سفارش در انتظار ایجاد می‌کند و موجودی را رزرو می‌کند. لغو پرداخت سبد خرید را برنمی‌گرداند.',
       'checkoutNotNow': 'فعلاً نه',
       'checkoutContinue': 'ادامه',
       'checkoutSubmitted':
@@ -318,16 +315,14 @@ class AppLocalizations {
       'checkoutNoShipping': 'د دې کڅوړې لپاره د لېږد طریقه نشته.',
       'checkoutShipping': 'لېږد',
       'checkoutSubtotal': 'د لېږد او تخفیف مخکې ټول قیمت',
-      'checkoutNotice':
-          'کابل فټ د لېږد، تخفیف او وروستي قیمت حساب کوي. سپارښتنه ثبتول توکي خوندي کوي؛ د تادیې لغوه کول کڅوړه نه بېرته راولي.',
+      'checkoutNotice': 'کابل فټ د لېږد، تخفیف او وروستي قیمت حساب کوي. سپارښتنه ثبتول توکي خوندي کوي؛ د تادیې لغوه کول کڅوړه نه بېرته راولي.',
       'checkoutPending': 'د دې سپارښتنې تادیه لا نه ده تایید شوې',
       'checkoutReview': 'د سپارښتنې حالت وګورئ',
       'checkoutPreparing': 'تادیه چمتو کېږي…',
       'checkoutPay': 'خوندي تادیې ته دوام ورکړئ',
       'checkoutUnconfigured': 'په دې نسخه کې د سټرایپ تادیه نه ده تنظیم شوې.',
       'checkoutConfirm': 'سپارښتنه ثبت کړئ؟',
-      'checkoutConfirmBody':
-          'کابل فټ له تادیې مخکې سپارښتنه جوړوي او توکي خوندي کوي. د تادیې لغوه کول کڅوړه نه بېرته راولي.',
+      'checkoutConfirmBody': 'کابل فټ له تادیې مخکې سپارښتنه جوړوي او توکي خوندي کوي. د تادیې لغوه کول کڅوړه نه بېرته راولي.',
       'checkoutNotNow': 'اوس نه',
       'checkoutContinue': 'دوام',
       'checkoutSubmitted':
@@ -394,3 +389,4 @@ class _AppLocalizationsDelegate
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
 }
+
