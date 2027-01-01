@@ -525,4 +525,3 @@ class _LuxuryCartLine extends ConsumerWidget {
     );
   }
 }
-
