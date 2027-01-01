@@ -1,0 +1,143 @@
+name: KabulFit private tester invitation
+on:
+  push:
+    branches: [fix/legacy-ui-cloudflare-performance]
+    paths: ['.github/workflows/kabulfit-private-tester-once.yml']
+permissions:
+  contents: read
+jobs:
+  invite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Prepare private invitation channel
+        id: channel
+        run: |
+          python3 -m venv "$RUNNER_TEMP/asc"
+          "$RUNNER_TEMP/asc/bin/pip" -q install 'PyJWT[crypto]==2.10.1'
+          "$RUNNER_TEMP/asc/bin/python" - <<'PY'
+          import os,base64
+          from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+          from cryptography.hazmat.primitives.serialization import Encoding,PrivateFormat,PublicFormat,NoEncryption
+          key=X25519PrivateKey.generate()
+          with open(os.environ['RUNNER_TEMP']+'/invite-private','wb') as f:
+              f.write(key.private_bytes(Encoding.Raw,PrivateFormat.Raw,NoEncryption()))
+          pub=base64.urlsafe_b64encode(key.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw)).decode().rstrip('=')
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('channel='+pub+'\n')
+          with open(os.environ['RUNNER_TEMP']+'/invite-public','w') as f: f.write(pub)
+          PY
+      - name: Publish public encryption key only
+        uses: actions/upload-artifact@v4
+        with:
+          name: invite-key-${{ steps.channel.outputs.channel }}
+          path: ${{ runner.temp }}/invite-public
+          retention-days: 1
+      - name: Receive encrypted address and invite only the requested tester
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASC_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+        run: |
+          "$RUNNER_TEMP/asc/bin/python" - <<'PY'
+          import os,base64,json,time,urllib.request,urllib.parse,urllib.error,jwt
+          from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey,X25519PublicKey
+          from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+          from cryptography.hazmat.primitives import hashes
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          def dec(s): return base64.urlsafe_b64decode(s+'='*(-len(s)%4))
+          key=X25519PrivateKey.from_private_bytes(open(os.environ['RUNNER_TEMP']+'/invite-private','rb').read())
+          url='https://api.github.com/repos/Haider-Shakoori/kabulfit-mobile/contents/.github/private-tester-envelope.json?ref=fix%2Flegacy-ui-cloudflare-performance'
+          for i in range(72):
+              try:
+                  req=urllib.request.Request(url,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN'],'Accept':'application/vnd.github+json'})
+                  with urllib.request.urlopen(req,timeout=15) as res: payload=json.loads(base64.b64decode(json.load(res)['content']))
+                  if payload.get('channel')==open(os.environ['RUNNER_TEMP']+'/invite-public').read(): break
+              except urllib.error.HTTPError as e:
+                  if e.code!=404: raise SystemExit('Encrypted input lookup failed: HTTP '+str(e.code))
+              time.sleep(5)
+          else: raise SystemExit('No encrypted invitation input was received')
+          info=b'kabulfit-testflight-private-invite-v1'
+          secret=key.exchange(X25519PublicKey.from_public_bytes(dec(payload['ephemeral'])))
+          aes=HKDF(algorithm=hashes.SHA256(),length=32,salt=None,info=info).derive(secret)
+          email=AESGCM(aes).decrypt(dec(payload['nonce']),dec(payload['cipher']),info).decode().strip().lower()
+          if '@' not in email or len(email)>254: raise SystemExit('Invalid invitation address')
+          def request(path,params=None,method='GET',data=None,optional=False):
+              token=jwt.encode({'iss':os.environ['ASC_ISSUER_ID'],'iat':int(time.time()),'exp':int(time.time())+600,'aud':'appstoreconnect-v1'},os.environ['ASC_PRIVATE_KEY'].replace('\\n','\n'),algorithm='ES256',headers={'kid':os.environ['ASC_KEY_ID'],'typ':'JWT'})
+              base='https://api.appstoreconnect.apple.com/v1'+path
+              if params: base+='?'+urllib.parse.urlencode(params)
+              req=urllib.request.Request(base,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},method=method,data=json.dumps(data).encode() if data is not None else None)
+              try:
+                  with urllib.request.urlopen(req,timeout=45) as res:
+                      raw=res.read()
+                      return json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as err:
+                  print('Apple API',method,path,'HTTP',err.code)
+                  if optional:return None
+                  raise SystemExit('Apple API operation failed')
+          def rel(kind,id): return {'type':kind,'id':id}
+          def group_members(g):return request('/betaGroups/'+g['id']+'/betaTesters',{'limit':200})['data']
+          def matches(t):return (t.get('attributes',{}).get('email') or '').lower()==email
+          app='6824028299'
+          builds=request('/builds',{'filter[app]':app,'filter[version]':'202701010532'})['data']
+          assert len(builds)==1 and builds[0]['attributes']['processingState']=='VALID'
+          build=builds[0]
+          bid=build['id']
+          groups=request('/apps/'+app+'/betaGroups',{'limit':200})['data']
+          internal=[g for g in groups if g['attributes'].get('isInternalGroup') and g['attributes']['name']=='KabulFit Internal Testers']
+          for g in groups:
+              members=group_members(g)
+              if g in internal and any(matches(t) for t in members):
+                  print('VERIFIED: requested tester already belongs to internal group')
+                  raise SystemExit(0)
+          # Only existing team users are eligible to join an internal group.
+          users=request('/users',{'filter[username]':email},optional=True)
+          team=bool(users and any((u['attributes'].get('username') or '').lower()==email for u in users['data']))
+          existing=request('/betaTesters',{'filter[email]':email,'limit':200},optional=True)
+          testers=[t for t in (existing or {}).get('data',[]) if matches(t)]
+          if team and internal and len(testers)==1:
+              g=internal[0]
+              result=request('/betaGroups/'+g['id']+'/relationships/betaTesters',method='POST',data={'data':[rel('betaTesters',testers[0]['id'])]},optional=True)
+              if result is not None and any(matches(t) for t in group_members(g)):
+                  print('VERIFIED: existing team member added to KabulFit Internal Testers')
+                  raise SystemExit(0)
+          # No developer-account role is granted. Use a private, email-only
+          # external group; do not enable links or include unrelated testers.
+          name='KabulFit Private Testers'
+          candidates=[g for g in groups if not g['attributes'].get('isInternalGroup') and g['attributes']['name']==name and not g['attributes'].get('publicLinkEnabled')]
+          group=None
+          for g in candidates:
+              members=group_members(g)
+              if all(matches(t) for t in members):group=g;break
+          if group is None:
+              if candidates: raise SystemExit('Private group already contains other people; no changes made')
+              group=request('/betaGroups',method='POST',data={'data':{'type':'betaGroups','attributes':{'name':name,'isInternalGroup':False,'publicLinkEnabled':False},'relationships':{'app':{'data':rel('apps',app)}}}})['data']
+          gid=group['id']
+          gp='/betaGroups/'+gid
+          if not any(matches(t) for t in group_members(group)):
+              if len(testers)==1:
+                  request(gp+'/relationships/betaTesters',method='POST',data={'data':[rel('betaTesters',testers[0]['id'])]})
+              else:
+                  request('/betaTesters',method='POST',data={'data':{'type':'betaTesters','attributes':{'email':email},'relationships':{'betaGroups':{'data':[rel('betaGroups',gid)]}}}})
+          matches_in_group=[t for t in group_members(group) if matches(t)]
+          assert len(matches_in_group)==1,'Tester membership not verified'
+          print('VERIFIED: requested tester added to private external group; public link disabled')
+          assigned=request(gp+'/builds',{'limit':200})['data']
+          if not any(b['id']==bid for b in assigned):
+              added=request(gp+'/relationships/builds',method='POST',data={'data':[rel('builds',bid)]},optional=True)
+              if added is None: raise SystemExit('Tester added; Apple refused build assignment')
+          detail=request('/builds/'+bid+'/buildBetaDetail')['data']['attributes']
+          state=detail.get('externalBuildState')
+          print('EXTERNAL BUILD STATE:',state)
+          if state in ('READY_FOR_BETA_SUBMISSION',):
+              review=request('/betaAppReviewSubmissions',method='POST',data={'data':{'type':'betaAppReviewSubmissions','relationships':{'build':{'data':rel('builds',bid)}}}},optional=True)
+              if review is None: raise SystemExit('Tester added; beta review requires additional Apple information')
+              print('BETA REVIEW SUBMITTED:',review['data']['attributes'].get('betaReviewState'))
+          elif state in ('READY_FOR_BETA_TESTING','IN_BETA_TESTING'):
+              invitation=request('/betaTesterInvitations',method='POST',data={'data':{'type':'betaTesterInvitations','relationships':{'betaTester':{'data':rel('betaTesters',matches_in_group[0]['id'])},'app':{'data':rel('apps',app)}}}},optional=True)
+              print('TESTFLIGHT INVITATION:', 'accepted by API' if invitation is not None else 'Apple may already have generated an invitation')
+          else: print('External testing awaits Apple processing or review.')
+          PY
+      - name: Remove temporary private key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/invite-private"
