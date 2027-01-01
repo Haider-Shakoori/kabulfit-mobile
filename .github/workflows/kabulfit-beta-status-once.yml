@@ -1,0 +1,52 @@
+name: KabulFit TestFlight status (read-only)
+on:
+  push:
+    branches: [fix/legacy-ui-cloudflare-performance]
+    paths: ['.github/workflows/kabulfit-beta-status-once.yml']
+permissions:
+  contents: read
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read Apple TestFlight status without modifying distribution
+        env:
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          PRIVATE_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" -q install 'PyJWT[crypto]==2.10.1'
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          import os,time,base64,json,urllib.request,urllib.parse,urllib.error,sys,jwt
+          now=int(time.time())
+          private=os.environ['PRIVATE_KEY'].replace('\\n','\n')
+          if 'BEGIN' not in private: private=base64.b64decode(private).decode()
+          token=jwt.encode({'iss':os.environ['ISSUER'],'iat':now,'exp':now+600,'aud':'appstoreconnect-v1'},private,algorithm='ES256',headers={'kid':os.environ['KEY_ID']})
+          def api(path,optional=False):
+              req=urllib.request.Request('https://api.appstoreconnect.apple.com/v1'+path,headers={'Authorization':'Bearer '+token})
+              try:
+                  with urllib.request.urlopen(req,timeout=30) as resp: return json.loads(resp.read())
+              except urllib.error.HTTPError as e:
+                  if optional:
+                      print('Optional API status:',e.code)
+                      return {}
+                  sys.exit('Apple read request HTTP '+str(e.code))
+          app='6824028299'
+          builds=api('/builds?'+urllib.parse.urlencode({'filter[app]':app,'filter[version]':'202701010532'}))['data']
+          if len(builds)!=1: sys.exit('Expected build not found')
+          b=builds[0]
+          bid=b['id']
+          print('VERIFIED BUILD:',b['attributes']['version'],b['attributes']['processingState'])
+          detail=api('/builds/'+bid+'/buildBetaDetail')['data']['attributes']
+          print('EXTERNAL STATE:',detail.get('externalBuildState'))
+          print('INTERNAL STATE:',detail.get('internalBuildState'))
+          sub=api('/builds/'+bid+'/betaAppReviewSubmission',optional=True).get('data') or {}
+          print('APPLE REVIEW STATE:',sub.get('attributes',{}).get('betaReviewState','unavailable'))
+          groups=api('/builds/'+bid+'/betaGroups',optional=True).get('data',[])
+          for group in groups:
+              a=group['attributes']
+              if a.get('name')=='KabulFit Private Testers':
+                  print('PRIVATE GROUP ASSIGNED:',True,'PUBLIC LINK:',a.get('publicLinkEnabled'))
+          PY
