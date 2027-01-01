@@ -6,6 +6,7 @@ import '../../../core/formatting/usd_money.dart';
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/kabulfit_bottom_navigation.dart';
+import '../../../core/widgets/kabulfit_brand_logo.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../catalog/presentation/catalog_screen.dart';
 import '../application/commerce_providers.dart';
@@ -17,13 +18,80 @@ class CartScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(authControllerProvider).value;
     if (session == null) {
+      final strings = AppLocalizations.of(context);
       return Scaffold(
-        appBar: AppBar(title: Text(AppLocalizations.of(context).text('cart'))),
+        appBar: AppBar(
+          title: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const KabulFitBrandLogo(width: 116, height: 45),
+              Text(strings.text('cart')),
+            ],
+          ),
+          toolbarHeight: 88,
+        ),
         bottomNavigationBar: const KabulFitBottomNavigation(selectedIndex: 3),
-        body: Center(
-          child: FilledButton(
-            onPressed: () => context.push('/login'),
-            child: Text(AppLocalizations.of(context).text('signInCart')),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 430),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 220,
+                      height: 220,
+                      decoration: const BoxDecoration(
+                        color: BrandColors.cream,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.shopping_bag_outlined,
+                        size: 112,
+                        color: BrandColors.burgundy,
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    Text(
+                      strings.text('guestCartTitle'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      strings.text('guestCartSubtitle'),
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: BrandColors.mutedInk,
+                          ),
+                    ),
+                    const SizedBox(height: 36),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () => context.push('/login?next=%2Fcart'),
+                        child: Text(strings.text('signIn')),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: () => context.go('/shop'),
+                        child: Text(strings.text('guestCartContinueShopping')),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextButton(
+                      onPressed: () => context.go('/measurement-guide'),
+                      child: Text(strings.text('guestCartBrowseTailoring')),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       );
