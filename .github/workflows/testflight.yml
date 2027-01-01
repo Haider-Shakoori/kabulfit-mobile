@@ -196,7 +196,7 @@ jobs:
           echo "build_number=$build_number" >> "$GITHUB_OUTPUT"
           flutter build ipa --release \
             --target=lib/main_production.dart \
-            --build-name=1.0.1 \
+            --build-name=1.0.2 \
             --build-number="$build_number" \
             --dart-define=API_BASE_URL=https://kabulfit.com/api/v1 \
             --export-options-plist=ios/ExportOptions.plist
@@ -222,7 +222,7 @@ jobs:
               path = next(p for p in archive.namelist() if p.startswith('Payload/') and p.count('/') == 2 and p.endswith('.app/Info.plist'))
               info = plistlib.loads(archive.read(path))
           assert info['CFBundleIdentifier'] == 'af.kabulfit.mobile'
-          assert info['CFBundleShortVersionString'] == '1.0.1'
+          assert info['CFBundleShortVersionString'] == '1.0.2'
           assert info['CFBundleVersion'] == os.environ['EXPECTED_BUILD']
           assert info.get('ITSAppUsesNonExemptEncryption') is False
           print('Verified signed IPA:', info['CFBundleIdentifier'], info['CFBundleShortVersionString'], info['CFBundleVersion'])
@@ -272,7 +272,7 @@ jobs:
           else: raise SystemExit('Uploaded build did not become VALID')
           build=rows[0]
           version=request('/builds/'+build['id']+'/preReleaseVersion')['data']['attributes']['version']
-          assert version=='1.0.1', version
+          assert version=='1.0.2', version
           assert build['attributes'].get('usesNonExemptEncryption') is False, 'Encryption compliance unresolved'
           groups=request('/apps/'+app+'/betaGroups',{'limit':200})['data']
           matches=[g for g in groups if g['attributes'].get('name')=='KabulFit Internal Testers' and g['attributes'].get('isInternalGroup')]

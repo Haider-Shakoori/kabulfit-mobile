@@ -7,7 +7,7 @@ const demoCatalog = <Map<String, dynamic>>[
   {
     'slug': 'demo-perahan-tunban',
     'name': 'Traditional Perahan Tunban (Demo)',
-    'category': {'name': 'Men'},
+    'category': {'name': 'Men', 'slug': 'men'},
     'price': {'formatted': 'Demo — no price'},
     'primary_media': null,
     'stock': {'in_stock': false},
@@ -21,7 +21,7 @@ const demoCatalog = <Map<String, dynamic>>[
   {
     'slug': 'demo-embroidered-dress',
     'name': 'Hand-Embroidered Afghan Dress (Demo)',
-    'category': {'name': 'Women'},
+    'category': {'name': 'Women', 'slug': 'women'},
     'price': {'formatted': 'Demo — no price'},
     'primary_media': null,
     'stock': {'in_stock': false},
@@ -34,7 +34,7 @@ const demoCatalog = <Map<String, dynamic>>[
   {
     'slug': 'demo-waistcoat',
     'name': 'Traditional Afghan Waistcoat (Demo)',
-    'category': {'name': 'Men'},
+    'category': {'name': 'Men', 'slug': 'men'},
     'price': {'formatted': 'Demo — no price'},
     'primary_media': null,
     'stock': {'in_stock': false},
@@ -48,7 +48,7 @@ const demoCatalog = <Map<String, dynamic>>[
   {
     'slug': 'demo-child-outfit',
     'name': 'Children’s Afghan Outfit (Demo)',
-    'category': {'name': 'Kids'},
+    'category': {'name': 'Boys', 'slug': 'boys'},
     'price': {'formatted': 'Demo — no price'},
     'primary_media': null,
     'stock': {'in_stock': false},

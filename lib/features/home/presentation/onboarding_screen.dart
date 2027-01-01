@@ -36,7 +36,7 @@ class _KabulFitLaunchScreenState extends State<KabulFitLaunchScreen> {
           final prefs = await SharedPreferences.getInstance();
           wasCompleted = prefs.getBool(completedKey) ?? false;
         }(),
-        Future<void>.delayed(const Duration(milliseconds: 1500)),
+        Future<void>.delayed(const Duration(milliseconds: 400)),
       ]);
     } catch (error) {
       debugPrint('Unable to restore KabulFit onboarding state: $error');
@@ -143,7 +143,7 @@ class _LuxuryOnboardingState extends ConsumerState<_LuxuryOnboarding> {
 
   @override
   Widget build(BuildContext context) {
-    final products = ref.watch(catalogProvider).value ?? const <KabulProduct>[];
+    final products = ref.watch(homeCatalogProvider).value ?? const <KabulProduct>[];
     final photos = products
         .where((p) => p.imageUrl != null && p.imageUrl!.isNotEmpty)
         .take(3)

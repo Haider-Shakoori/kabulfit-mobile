@@ -11,34 +11,63 @@ import '../../auth/application/auth_controller.dart';
 import '../../commerce/application/commerce_providers.dart';
 import '../application/catalog_pagination.dart';
 import '../application/demo_catalog.dart';
+import '../application/storefront_categories.dart';
 
-/// Live products are loaded from Laravel; optional preview data is read-only.
-final catalogProvider = FutureProvider<List<KabulProduct>>((ref) async {
+/// Load only the first eight featured items on the home screen. The full
+/// shop uses separate complete, larger-page requests.
+final homeCatalogProvider = FutureProvider<List<KabulProduct>>((ref) async {
   try {
-    final api = ref.watch(apiClientProvider);
-    final items = await loadAllCatalogPages(
-      (page) => api.get('/catalog?page=$page'),
+    final response = await ref.watch(apiClientProvider).get(
+      '/catalog?per_page=8&page=1',
     );
-    final products = items
-        .map(KabulProduct.fromJson)
-        .where((product) => product.slug.isNotEmpty)
+    final data = response['data'];
+    if (data is! List) throw const FormatException('Invalid catalog response');
+    final products = _parseProducts(data.whereType<Map<String, dynamic>>());
+    if (products.isNotEmpty || !demoCatalogEnabled) return products;
+  } catch (_) {
+    if (!demoCatalogEnabled) rethrow;
+  }
+  return _parseProducts(demoCatalog).take(8).toList(growable: false);
+});
+
+List<KabulProduct> _parseProducts(Iterable<Map<String, dynamic>> items) => items
+    .map(KabulProduct.fromJson)
+    .where((product) => product.slug.isNotEmpty)
+    .toList(growable: false);
+
+/// All pages are retained for search, cart and wishlist compatibility.
+/// Larger pages reduce request overhead without dropping products.
+final catalogProvider = FutureProvider<List<KabulProduct>>((ref) async {
+  final api = ref.watch(apiClientProvider);
+  try {
+    final items = await loadAllCatalogPages(
+      (page) => api.get('/catalog?per_page=48&page=$page'),
+    );
+    final products = _parseProducts(items);
+    if (products.isNotEmpty || !demoCatalogEnabled) return products;
+  } catch (_) {
+    if (!demoCatalogEnabled) rethrow;
+  }
+  return _parseProducts(demoCatalog);
+});
+
+/// Fetch the selected department directly from Laravel. All its pages are
+/// loaded, so products beyond the first page remain searchable.
+final departmentCatalogProvider = FutureProvider.family<List<KabulProduct>, String>((ref, slug) async {
+  final api = ref.watch(apiClientProvider);
+  try {
+    final items = await loadAllCatalogPages(
+      (page) => api.get('/catalog?per_page=48&page=$page&category=${Uri.encodeQueryComponent(slug)}'),
+    );
+    final products = _parseProducts(items)
+        .where((product) => product.categorySlug == slug)
         .toList(growable: false);
     if (products.isNotEmpty || !demoCatalogEnabled) return products;
   } catch (_) {
     if (!demoCatalogEnabled) rethrow;
   }
-  return demoCatalog.map(KabulProduct.fromJson).toList(growable: false);
-});
-
-final categoriesProvider = FutureProvider<List<Map<String, dynamic>>>((
-  ref,
-) async {
-  final response = await ref.watch(apiClientProvider).get('/categories');
-  final data = response['data'];
-  if (data is! List) throw const FormatException('Invalid categories response');
-  return data
-      .whereType<Map<String, dynamic>>()
-      .where((entry) => entry['slug'] is String && entry['name'] is String)
+  return _parseProducts(demoCatalog)
+      .where((product) => product.categorySlug == slug)
       .toList(growable: false);
 });
 
@@ -58,6 +87,7 @@ class KabulProduct {
           ? price['formatted']?.toString() ?? ''
           : '',
       imageUrl: media is Map ? media['url']?.toString() : null,
+      thumbnailUrl: media is Map ? preferredProductThumbnail(media) : null,
       category: category is Map ? category['name']?.toString() ?? '' : '',
       categorySlug: category is Map ? category['slug']?.toString() : null,
       inStock: stock is Map && stock['in_stock'] == true,
@@ -69,6 +99,7 @@ class KabulProduct {
     required this.name,
     required this.price,
     required this.imageUrl,
+    this.thumbnailUrl,
     required this.category,
     required this.categorySlug,
     required this.inStock,
@@ -79,10 +110,65 @@ class KabulProduct {
   final String name;
   final String price;
   final String? imageUrl;
+  final String? thumbnailUrl;
   final String category;
   final String? categorySlug;
   final bool inStock;
   final String description;
+}
+
+/// Prefer a small WebP variant supplied by the live API. The original is
+/// retained for gallery, cart, and fallback if a derivative fails.
+String? preferredProductThumbnail(Map<dynamic, dynamic> media) {
+  final sources = media['sources'];
+  final webp = sources is Map ? sources['webp'] : null;
+  if (webp is! String || webp.isEmpty) return null;
+  final candidates = <(int, String)>[];
+  for (final entry in webp.split(',')) {
+    final match = RegExp(r'^(.+)\s+(\d+)w$').firstMatch(entry.trim());
+    if (match == null) continue;
+    final url = match.group(1)!;
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) continue;
+    final width = int.tryParse(match.group(2)!);
+    if (width != null && width > 0) candidates.add((width, url));
+  }
+  if (candidates.isEmpty) return null;
+  candidates.sort((a, b) => a.$1.compareTo(b.$1));
+  for (final candidate in candidates) {
+    if (candidate.$1 >= 600) return candidate.$2;
+  }
+  return candidates.last.$2;
+}
+
+class ProductThumbnail extends StatelessWidget {
+  const ProductThumbnail({required this.product, super.key});
+  final KabulProduct product;
+
+  @override
+  Widget build(BuildContext context) {
+    final original = product.imageUrl;
+    final thumbnail = product.thumbnailUrl;
+    const placeholder = ColoredBox(
+      color: BrandColors.cream,
+      child: Icon(Icons.checkroom_outlined),
+    );
+    Widget originalImage() => original == null || original.isEmpty
+        ? placeholder
+        : Image.network(
+            original,
+            fit: BoxFit.cover,
+            cacheWidth: 650,
+            errorBuilder: (_, _, _) => placeholder,
+          );
+    if (thumbnail == null || thumbnail == original) return originalImage();
+    return Image.network(
+      thumbnail,
+      fit: BoxFit.cover,
+      cacheWidth: 650,
+      errorBuilder: (_, _, _) => originalImage(),
+    );
+  }
 }
 
 class CatalogScreen extends ConsumerStatefulWidget {
@@ -101,7 +187,15 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   @override
   void initState() {
     super.initState();
-    selectedCategory = widget.initialCategory;
+    selectedCategory = StorefrontCategory.fromSlug(widget.initialCategory)?.slug;
+  }
+
+  @override
+  void didUpdateWidget(covariant CatalogScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialCategory != widget.initialCategory) {
+      selectedCategory = StorefrontCategory.fromSlug(widget.initialCategory)?.slug;
+    }
   }
 
   @override
@@ -113,8 +207,10 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       _ => 'Shop the collection',
     };
     final strings = AppLocalizations.of(context);
-    final result = ref.watch(catalogProvider);
-    final categories = ref.watch(categoriesProvider);
+    final provider = selectedCategory == null
+        ? catalogProvider
+        : departmentCatalogProvider(selectedCategory!);
+    final result = ref.watch(provider);
     return Scaffold(
       appBar: AppBar(
         title: Text(shop),
@@ -129,7 +225,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       ),
       bottomNavigationBar: const KabulFitBottomNavigation(selectedIndex: 1),
       body: RefreshIndicator(
-        onRefresh: () => ref.refresh(catalogProvider.future),
+        onRefresh: () async { await ref.refresh(provider.future); },
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
@@ -148,41 +244,31 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               ),
             ),
             SliverToBoxAdapter(
-              child: categories.when(
-                loading: () => const SizedBox(height: 8),
-                error: (_, _) => const SizedBox.shrink(),
-                data: (items) => items.isEmpty
-                    ? const SizedBox.shrink()
-                    : SizedBox(
-                        height: 52,
-                        child: ListView(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          scrollDirection: Axis.horizontal,
-                          children: [
-                            ChoiceChip(
-                              label: Text(switch (locale) {
-                                'fa' => 'همه',
-                                'ps' => 'ټول',
-                                _ => 'All',
-                              }),
-                              selected: selectedCategory == null,
-                              onSelected: (_) =>
-                                  setState(() => selectedCategory = null),
-                            ),
-                            for (final category in items) ...[
-                              const SizedBox(width: 8),
-                              ChoiceChip(
-                                label: Text(category['name'].toString()),
-                                selected: selectedCategory == category['slug'],
-                                onSelected: (_) => setState(
-                                  () => selectedCategory = category['slug']
-                                      .toString(),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+              child: SizedBox(
+                height: 52,
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    ChoiceChip(
+                      label: Text(switch (locale) {
+                        'fa' => 'همه',
+                        'ps' => 'ټول',
+                        _ => 'All',
+                      }),
+                      selected: selectedCategory == null,
+                      onSelected: (_) => setState(() => selectedCategory = null),
+                    ),
+                    for (final category in StorefrontCategory.values) ...[
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        label: Text(category.label(locale)),
+                        selected: selectedCategory == category.slug,
+                        onSelected: (_) => setState(() => selectedCategory = category.slug),
                       ),
+                    ],
+                  ],
+                ),
               ),
             ),
             result.when(
@@ -196,7 +282,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     children: [
                       Text(strings.text('loadFailed')),
                       TextButton(
-                        onPressed: () => ref.invalidate(catalogProvider),
+                        onPressed: () => ref.invalidate(provider),
                         child: Text(strings.text('retry')),
                       ),
                     ],
@@ -212,7 +298,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                           (product.name.toLowerCase().contains(
                                 query.toLowerCase(),
                               ) ||
-                              product.category.toLowerCase().contains(
+                              storefrontCategoryLabel(product.categorySlug, product.category, locale).toLowerCase().contains(
                                 query.toLowerCase(),
                               )),
                     )
@@ -249,25 +335,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                                     child: Stack(
                                       fit: StackFit.expand,
                                       children: [
-                                        product.imageUrl == null
-                                            ? const ColoredBox(
-                                                color: BrandColors.cream,
-                                                child: Icon(
-                                                  Icons.checkroom_outlined,
-                                                ),
-                                              )
-                                            : Image.network(
-                                                product.imageUrl!,
-                                                fit: BoxFit.cover,
-                                                errorBuilder: (_, _, _) =>
-                                                    const ColoredBox(
-                                                      color: BrandColors.cream,
-                                                      child: Icon(
-                                                        Icons
-                                                            .image_not_supported_outlined,
-                                                      ),
-                                                    ),
-                                              ),
+                                        ProductThumbnail(product: product),
                                         if (!product.inStock)
                                           Align(
                                             alignment: Alignment.topLeft,
@@ -299,7 +367,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          product.category.toUpperCase(),
+                                          storefrontCategoryLabel(product.categorySlug, product.category, locale).toUpperCase(),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(

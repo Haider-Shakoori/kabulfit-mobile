@@ -1,7 +1,7 @@
 name: kabulfit_mobile
 description: KabulFit mobile commerce client.
 publish_to: none
-version: 1.0.1+1
+version: 1.0.2+1
 
 environment:
   sdk: ">=3.11.0 <4.0.0"
@@ -35,6 +35,7 @@ flutter:
   assets:
     - assets/brand/kabulfit-original-logo.png
     - assets/brand/kabulfit-original-logo-white.png
+    - assets/storefront/
 
 # The square master image is created from the original KabulFit favicon
 # before each native build: dart run tool/prepare_app_icon.dart

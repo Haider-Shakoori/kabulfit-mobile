@@ -24,9 +24,8 @@ class ApiClient {
       InterceptorsWrapper(
         onRequest: (options, handler) async {
           final token = await _tokenStore.read();
-          final info = await PackageInfo.fromPlatform();
+          final info = await _packageInfo;
           options.headers.addAll({
-            'Accept-Language': await _supportedLocale(),
             'X-App-Version': info.version,
             if (token != null) 'Authorization': 'Bearer $token',
           });
@@ -42,6 +41,7 @@ class ApiClient {
 
   final Dio _dio;
   final TokenStore _tokenStore;
+  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
 
   Future<Map<String, dynamic>> get(String path) => _request('GET', path);
 
@@ -65,7 +65,7 @@ class ApiClient {
       final response = await _dio.request<Map<String, dynamic>>(
         '$locale/${path.replaceFirst(RegExp(r'^/+'), '')}',
         data: data,
-        options: Options(method: method),
+        options: Options(method: method, headers: {'Accept-Language': locale}),
       );
       return response.data ?? const {};
     } on DioException catch (error) {

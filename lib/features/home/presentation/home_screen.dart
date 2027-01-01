@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,9 +11,10 @@ import '../../../core/widgets/kabulfit_bottom_navigation.dart';
 import '../../../core/widgets/kabulfit_brand_logo.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../catalog/presentation/catalog_screen.dart';
+import '../../catalog/application/storefront_categories.dart';
 
 /// Editorial home screen of the approved KabulFit luxury-fashion showcase.
-/// Every image and category is fetched from Laravel, never hardcoded stock.
+/// Website hero/category assets render immediately; products stay live.
 class HomeScreen extends ConsumerWidget {
   const HomeScreen({super.key});
 
@@ -27,8 +30,7 @@ class HomeScreen extends ConsumerWidget {
     final strings = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).languageCode;
     final session = ref.watch(authControllerProvider).value;
-    final catalog = ref.watch(catalogProvider);
-    final categories = ref.watch(categoriesProvider);
+    final catalog = ref.watch(homeCatalogProvider);
 
     return Scaffold(
       drawer: const _LuxuryDrawer(),
@@ -99,9 +101,7 @@ class HomeScreen extends ConsumerWidget {
       ),
       body: RefreshIndicator(
         onRefresh: () async {
-          ref.invalidate(categoriesProvider);
-          ref.invalidate(catalogProvider);
-          await ref.read(catalogProvider.future);
+          await ref.refresh(homeCatalogProvider.future);
         },
         child: ListView(
           padding: const EdgeInsets.only(bottom: 30),
@@ -160,23 +160,7 @@ class HomeScreen extends ConsumerWidget {
             const SizedBox(height: 13),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: catalog.when(
-                loading: () => const SizedBox(
-                  height: 238,
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-                error: (_, _) => SizedBox(
-                  height: 240,
-                  child: Center(
-                    child: TextButton.icon(
-                      onPressed: () => ref.invalidate(catalogProvider),
-                      icon: const Icon(Icons.refresh),
-                      label: Text(strings.text('retry')),
-                    ),
-                  ),
-                ),
-                data: (products) => _EditorialHero(
-                  imageUrl: products.isEmpty ? null : products.first.imageUrl,
+              child: _EditorialHero(
                   eyebrow: _copy(
                     locale,
                     'THE KABULFIT COLLECTION',
@@ -197,7 +181,6 @@ class HomeScreen extends ConsumerWidget {
                   ),
                   onExplore: () => context.go('/shop'),
                 ),
-              ),
             ),
             const SizedBox(height: 32),
             _SectionHeading(
@@ -217,73 +200,47 @@ class HomeScreen extends ConsumerWidget {
               allLabel: strings.text('shop'),
             ),
             const SizedBox(height: 14),
-            categories.when(
-              loading: () => const SizedBox(height: 120),
-              error: (_, _) => const SizedBox.shrink(),
-              data: (items) => items.isEmpty
-                  ? const SizedBox.shrink()
-                  : SizedBox(
-                      height: 118,
-                      child: ListView.separated(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        scrollDirection: Axis.horizontal,
-                        itemCount: items.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 14),
-                        itemBuilder: (context, index) {
-                          final category = items[index];
-                          final name = category['name']?.toString() ?? '';
-                          final slug = category['slug']?.toString() ?? '';
-                          final photos =
-                              catalog.value ?? const <KabulProduct>[];
-                          KabulProduct? sample;
-                          for (final product in photos) {
-                            if (product.categorySlug == slug &&
-                                product.imageUrl != null) {
-                              sample = product;
-                              break;
-                            }
-                          }
-                          return SizedBox(
-                            width: 75,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(13),
-                              onTap: () => context.go(
-                                '/shop?category=${Uri.encodeQueryComponent(slug)}',
-                              ),
-                              child: Column(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 35,
-                                    backgroundColor: BrandColors.champagne,
-                                    backgroundImage: sample?.imageUrl == null
-                                        ? null
-                                        : NetworkImage(sample!.imageUrl!),
-                                    child: sample?.imageUrl == null
-                                        ? const Icon(
-                                            Icons.checkroom_outlined,
-                                            color: BrandColors.burgundy,
-                                          )
-                                        : null,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: BrandColors.ink,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final category in StorefrontCategory.values)
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(13),
+                        onTap: () => context.go('/shop?category=${category.slug}'),
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: CircleAvatar(
+                                radius: 35,
+                                backgroundColor: BrandColors.champagne,
+                                backgroundImage: ResizeImage(
+                                  AssetImage(category.asset),
+                                  width: 240,
+                                ),
                               ),
                             ),
-                          );
-                        },
+                            const SizedBox(height: 8),
+                            Text(
+                              category.label(locale),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: BrandColors.ink,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
+                ],
+              ),
             ),
             const SizedBox(height: 32),
             _SectionHeading(
@@ -382,19 +339,44 @@ class HomeScreen extends ConsumerWidget {
   }
 }
 
-class _EditorialHero extends StatelessWidget {
+class _EditorialHero extends StatefulWidget {
   const _EditorialHero({
-    required this.imageUrl,
     required this.eyebrow,
     required this.headline,
     required this.caption,
     required this.onExplore,
   });
-  final String? imageUrl;
   final String eyebrow;
   final String headline;
   final String caption;
   final VoidCallback onExplore;
+
+  @override
+  State<_EditorialHero> createState() => _EditorialHeroState();
+}
+
+class _EditorialHeroState extends State<_EditorialHero> {
+  int _slide = 0;
+  Timer? _timer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _timer?.cancel();
+    if (!MediaQuery.disableAnimationsOf(context) && TickerMode.of(context)) {
+      _timer = Timer.periodic(const Duration(seconds: 6), (_) {
+        if (mounted) {
+          setState(() => _slide = (_slide + 1) % storefrontHeroAssets.length);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -405,15 +387,19 @@ class _EditorialHero extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (imageUrl != null)
-              Image.network(
-                imageUrl!,
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 450),
+              layoutBuilder: (current, previous) => Stack(
+                fit: StackFit.expand,
+                children: [...previous, if (current != null) current],
+              ),
+              child: Image.asset(
+                storefrontHeroAssets[_slide],
+                key: ValueKey(_slide),
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) =>
-                    const ColoredBox(color: BrandColors.deepBurgundy),
-              )
-            else
-              const ColoredBox(color: BrandColors.deepBurgundy),
+                cacheWidth: 1200,
+              ),
+            ),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -435,7 +421,7 @@ class _EditorialHero extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    eyebrow,
+                    widget.eyebrow,
                     style: const TextStyle(
                       color: BrandColors.champagne,
                       fontSize: 10,
@@ -445,7 +431,7 @@ class _EditorialHero extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    headline,
+                    widget.headline,
                     style: const TextStyle(
                       fontFamily: 'serif',
                       color: Colors.white,
@@ -456,7 +442,7 @@ class _EditorialHero extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    caption,
+                    widget.caption,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 13,
@@ -471,7 +457,7 @@ class _EditorialHero extends StatelessWidget {
                         backgroundColor: BrandColors.warmWhite,
                         foregroundColor: BrandColors.deepBurgundy,
                       ),
-                      onPressed: onExplore,
+                      onPressed: widget.onExplore,
                       label: Text(AppLocalizations.of(context).text('shop')),
                       icon: const Icon(Icons.arrow_forward_rounded, size: 18),
                     ),
@@ -558,19 +544,7 @@ class _EditorialProductCard extends StatelessWidget {
               Expanded(
                 child: SizedBox(
                   width: double.infinity,
-                  child: product.imageUrl == null
-                      ? const ColoredBox(
-                          color: BrandColors.cream,
-                          child: Icon(Icons.checkroom_outlined),
-                        )
-                      : Image.network(
-                          product.imageUrl!,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const ColoredBox(
-                            color: BrandColors.cream,
-                            child: Icon(Icons.image_not_supported_outlined),
-                          ),
-                        ),
+                  child: ProductThumbnail(product: product),
                 ),
               ),
               Padding(
@@ -579,7 +553,7 @@ class _EditorialProductCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      product.category.toUpperCase(),
+                      storefrontCategoryLabel(product.categorySlug, product.category, Localizations.localeOf(context).languageCode).toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
