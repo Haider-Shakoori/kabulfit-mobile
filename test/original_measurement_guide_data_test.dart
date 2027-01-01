@@ -15,12 +15,13 @@ void main() {
         expect(step.title('ps'), isNotEmpty);
         expect(
           step.imageUrl.startsWith(
-            'https://kabulfit.businessos.af/images/kabulfit-base44/source/',
+            'https://kabulfit.com/images/kabulfit-base44/source/',
           ),
           isTrue,
         );
         for (final locale in ['en', 'fa', 'ps']) {
           expect(Uri.parse(step.video(locale)).host, 'www.youtube.com');
+          expect(step.videoId(locale), isNotNull);
         }
       }
     }

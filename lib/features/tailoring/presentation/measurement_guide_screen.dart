@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../../core/localization/app_localizations.dart';
 import '../../../core/theme/app_theme.dart';
@@ -33,6 +34,7 @@ class _MeasurementGuideScreenState
   bool saving = false;
   int selectedIndex = 0;
   String unit = 'cm';
+  final _selectedGuideKey = GlobalKey();
   final _name = TextEditingController();
   final _values = <String, TextEditingController>{};
 
@@ -92,6 +94,21 @@ class _MeasurementGuideScreenState
         'measurements': _values.map((key, value) => MapEntry(key, value.text)),
       }),
     );
+  }
+
+  void _selectMeasurement(int index) {
+    setState(() => selectedIndex = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _selectedGuideKey.currentContext;
+      if (mounted && target != null) {
+        Scrollable.ensureVisible(
+          target,
+          alignment: 0.04,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
   }
 
   void _changeUnit(String newUnit) {
@@ -258,7 +275,9 @@ class _MeasurementGuideScreenState
     final guideSteps = _steps;
     final safeIndex = selectedIndex.clamp(0, guideSteps.length - 1);
     final selected = guideSteps[safeIndex];
-    final definitions = ref.watch(measurementDefinitionsProvider(_garmentType));
+    final definitions = enteringValues
+        ? ref.watch(measurementDefinitionsProvider(_garmentType))
+        : null;
     return Scaffold(
       bottomNavigationBar: const KabulFitBottomNavigation(selectedIndex: 2),
       appBar: AppBar(
@@ -275,7 +294,7 @@ class _MeasurementGuideScreenState
         padding: const EdgeInsets.fromLTRB(15, 12, 15, 40),
         children: [
           Container(
-            padding: const EdgeInsets.all(23),
+            padding: const EdgeInsets.all(15),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: [Color(0xFF881C27), Color(0xFF2A6867)],
@@ -286,7 +305,7 @@ class _MeasurementGuideScreenState
               children: [
                 const Icon(
                   Icons.straighten_outlined,
-                  size: 36,
+                  size: 28,
                   color: Colors.white,
                 ),
                 const SizedBox(height: 12),
@@ -370,6 +389,91 @@ class _MeasurementGuideScreenState
           ),
           const SizedBox(height: 18),
           if (!enteringValues) ...[
+            Card(
+              key: _selectedGuideKey,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  children: [
+                    Text(
+                      selected.title(language),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(13),
+                      child: SizedBox(
+                        height: 180,
+                        width: double.infinity,
+                        child: Image.network(
+                          selected.imageUrl,
+                          fit: BoxFit.contain,
+                          cacheWidth: 700,
+                          errorBuilder: (_, _, _) => Image.network(
+                            selected.legacyImageUrl,
+                            fit: BoxFit.contain,
+                            cacheWidth: 700,
+                            errorBuilder: (_, _, _) => const ColoredBox(
+                              color: BrandColors.cream,
+                              child: Icon(Icons.image_not_supported_outlined),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    if (selected.videoId(language) case final videoId?) ...[
+                      _EmbeddedMeasurementVideo(
+                        key: ValueKey(videoId),
+                        videoId: videoId,
+                        playLabel: _copy(
+                          language,
+                          'Play tutorial',
+                          'پخش ویدیوی آموزشی',
+                          'لارښود ویډیو پلی کړئ',
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _watchVideo(selected.video(language)),
+                        icon: const Icon(Icons.open_in_new, size: 16),
+                        label: Text(
+                          _copy(
+                            language,
+                            'Open in YouTube if playback fails',
+                            'اگر پخش نشد در یوتیوب باز کنید',
+                            'که ویډیو پلی نه شوه په یوټیوب کې یې پرانیزئ',
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        TextButton.icon(
+                          onPressed: safeIndex > 0
+                              ? () => _selectMeasurement(safeIndex - 1)
+                              : null,
+                          icon: const Icon(Icons.chevron_left),
+                          label: Text(
+                            _copy(language, 'Previous', 'قبلی', 'مخکې'),
+                          ),
+                        ),
+                        Text('${safeIndex + 1} / ${guideSteps.length}'),
+                        TextButton.icon(
+                          onPressed: safeIndex < guideSteps.length - 1
+                              ? () => _selectMeasurement(safeIndex + 1)
+                              : null,
+                          icon: const Icon(Icons.chevron_right),
+                          label: Text(_copy(language, 'Next', 'بعدی', 'بل')),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
             Text(
               _copy(
                 language,
@@ -400,7 +504,7 @@ class _MeasurementGuideScreenState
                         : Colors.white,
                     foregroundColor: active ? Colors.white : BrandColors.ink,
                   ),
-                  onPressed: () => setState(() => selectedIndex = index),
+                  onPressed: () => _selectMeasurement(index),
                   child: Row(
                     children: [
                       CircleAvatar(
@@ -431,71 +535,6 @@ class _MeasurementGuideScreenState
               },
             ),
             const SizedBox(height: 18),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  children: [
-                    Text(
-                      selected.title(language),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(13),
-                      child: AspectRatio(
-                        aspectRatio: 1,
-                        child: Image.network(
-                          selected.imageUrl,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, _, _) => const ColoredBox(
-                            color: BrandColors.cream,
-                            child: Icon(Icons.image_not_supported_outlined),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (selected.video(language).isNotEmpty)
-                      FilledButton.icon(
-                        onPressed: () => _watchVideo(selected.video(language)),
-                        icon: const Icon(Icons.play_circle_outline),
-                        label: Text(
-                          _copy(
-                            language,
-                            'Watch original tutorial',
-                            'تماشای ویدیوی اصلی',
-                            'اصلي ویډیو وګورئ',
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        TextButton.icon(
-                          onPressed: safeIndex > 0
-                              ? () => setState(() => selectedIndex--)
-                              : null,
-                          icon: const Icon(Icons.chevron_left),
-                          label: Text(
-                            _copy(language, 'Previous', 'قبلی', 'مخکې'),
-                          ),
-                        ),
-                        Text('${safeIndex + 1} / ${guideSteps.length}'),
-                        TextButton.icon(
-                          onPressed: safeIndex < guideSteps.length - 1
-                              ? () => setState(() => selectedIndex++)
-                              : null,
-                          icon: const Icon(Icons.chevron_right),
-                          label: Text(_copy(language, 'Next', 'بعدی', 'بل')),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
             const SizedBox(height: 16),
             Text(
               _copy(
@@ -573,7 +612,7 @@ class _MeasurementGuideScreenState
               },
             ),
             const SizedBox(height: 16),
-            definitions.when(
+            definitions!.when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (error, _) => Column(
                 children: [
@@ -639,6 +678,79 @@ class _MeasurementGuideScreenState
               ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+
+/// Construct only one native player, and only when the user requests playback.
+/// A new measurement or language changes the key and closes the old player.
+class _EmbeddedMeasurementVideo extends StatefulWidget {
+  const _EmbeddedMeasurementVideo({
+    required this.videoId,
+    required this.playLabel,
+    super.key,
+  });
+
+  final String videoId;
+  final String playLabel;
+
+  @override
+  State<_EmbeddedMeasurementVideo> createState() =>
+      _EmbeddedMeasurementVideoState();
+}
+
+class _EmbeddedMeasurementVideoState extends State<_EmbeddedMeasurementVideo> {
+  YoutubePlayerController? _controller;
+
+  void _play() {
+    setState(() {
+      _controller = YoutubePlayerController.fromVideoId(
+        videoId: widget.videoId,
+        autoPlay: true,
+        params: const YoutubePlayerParams(
+          showControls: true,
+          showFullscreenButton: true,
+        ),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller?.close();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: YoutubePlayer(controller: controller, aspectRatio: 16 / 9),
+      );
+    }
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: Material(
+        color: BrandColors.deepBurgundy,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _play,
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.play_circle_fill, size: 54, color: Colors.white),
+                const SizedBox(height: 8),
+                Text(widget.playLabel, style: const TextStyle(color: Colors.white)),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -17,9 +17,9 @@ import '../application/storefront_categories.dart';
 /// shop uses separate complete, larger-page requests.
 final homeCatalogProvider = FutureProvider<List<KabulProduct>>((ref) async {
   try {
-    final response = await ref.watch(apiClientProvider).get(
-      '/catalog?per_page=8&page=1',
-    );
+    final response = await ref
+        .watch(apiClientProvider)
+        .get('/catalog?per_page=8&page=1');
     final data = response['data'];
     if (data is! List) throw const FormatException('Invalid catalog response');
     final products = _parseProducts(data.whereType<Map<String, dynamic>>());
@@ -53,23 +53,26 @@ final catalogProvider = FutureProvider<List<KabulProduct>>((ref) async {
 
 /// Fetch the selected department directly from Laravel. All its pages are
 /// loaded, so products beyond the first page remain searchable.
-final departmentCatalogProvider = FutureProvider.family<List<KabulProduct>, String>((ref, slug) async {
-  final api = ref.watch(apiClientProvider);
-  try {
-    final items = await loadAllCatalogPages(
-      (page) => api.get('/catalog?per_page=48&page=$page&category=${Uri.encodeQueryComponent(slug)}'),
-    );
-    final products = _parseProducts(items)
-        .where((product) => product.categorySlug == slug)
-        .toList(growable: false);
-    if (products.isNotEmpty || !demoCatalogEnabled) return products;
-  } catch (_) {
-    if (!demoCatalogEnabled) rethrow;
-  }
-  return _parseProducts(demoCatalog)
-      .where((product) => product.categorySlug == slug)
-      .toList(growable: false);
-});
+final departmentCatalogProvider =
+    FutureProvider.family<List<KabulProduct>, String>((ref, slug) async {
+      final api = ref.watch(apiClientProvider);
+      try {
+        final items = await loadAllCatalogPages(
+          (page) => api.get(
+            '/catalog?per_page=48&page=$page&category=${Uri.encodeQueryComponent(slug)}',
+          ),
+        );
+        final products = _parseProducts(items)
+            .where((product) => product.categorySlug == slug)
+            .toList(growable: false);
+        if (products.isNotEmpty || !demoCatalogEnabled) return products;
+      } catch (_) {
+        if (!demoCatalogEnabled) rethrow;
+      }
+      return _parseProducts(demoCatalog)
+          .where((product) => product.categorySlug == slug)
+          .toList(growable: false);
+    });
 
 class KabulProduct {
   factory KabulProduct.fromJson(Map<String, dynamic> json) {
@@ -187,14 +190,18 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   @override
   void initState() {
     super.initState();
-    selectedCategory = StorefrontCategory.fromSlug(widget.initialCategory)?.slug;
+    selectedCategory = StorefrontCategory.fromSlug(
+      widget.initialCategory,
+    )?.slug;
   }
 
   @override
   void didUpdateWidget(covariant CatalogScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.initialCategory != widget.initialCategory) {
-      selectedCategory = StorefrontCategory.fromSlug(widget.initialCategory)?.slug;
+      selectedCategory = StorefrontCategory.fromSlug(
+        widget.initialCategory,
+      )?.slug;
     }
   }
 
@@ -225,7 +232,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       ),
       bottomNavigationBar: const KabulFitBottomNavigation(selectedIndex: 1),
       body: RefreshIndicator(
-        onRefresh: () async { await ref.refresh(provider.future); },
+        onRefresh: () => ref.refresh(provider.future),
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
@@ -257,14 +264,16 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                         _ => 'All',
                       }),
                       selected: selectedCategory == null,
-                      onSelected: (_) => setState(() => selectedCategory = null),
+                      onSelected: (_) =>
+                          setState(() => selectedCategory = null),
                     ),
                     for (final category in StorefrontCategory.values) ...[
                       const SizedBox(width: 8),
                       ChoiceChip(
                         label: Text(category.label(locale)),
                         selected: selectedCategory == category.slug,
-                        onSelected: (_) => setState(() => selectedCategory = category.slug),
+                        onSelected: (_) =>
+                            setState(() => selectedCategory = category.slug),
                       ),
                     ],
                   ],
@@ -298,9 +307,11 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                           (product.name.toLowerCase().contains(
                                 query.toLowerCase(),
                               ) ||
-                              storefrontCategoryLabel(product.categorySlug, product.category, locale).toLowerCase().contains(
-                                query.toLowerCase(),
-                              )),
+                              storefrontCategoryLabel(
+                                product.categorySlug,
+                                product.category,
+                                locale,
+                              ).toLowerCase().contains(query.toLowerCase())),
                     )
                     .toList();
                 if (visible.isEmpty) {
@@ -367,7 +378,11 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          storefrontCategoryLabel(product.categorySlug, product.category, locale).toUpperCase(),
+                                          storefrontCategoryLabel(
+                                            product.categorySlug,
+                                            product.category,
+                                            locale,
+                                          ).toUpperCase(),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
@@ -600,8 +615,11 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
               const SizedBox(height: 22),
               Text(
                 data['category'] is Map
-                    ? ((data['category'] as Map)['name']?.toString() ?? '')
-                          .toUpperCase()
+                    ? storefrontCategoryLabel(
+                        (data['category'] as Map)['slug']?.toString(),
+                        (data['category'] as Map)['name']?.toString() ?? '',
+                        Localizations.localeOf(context).languageCode,
+                      ).toUpperCase()
                     : 'KABULFIT',
                 style: const TextStyle(
                   fontSize: 10,

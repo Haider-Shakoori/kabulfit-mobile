@@ -10,8 +10,8 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/kabulfit_bottom_navigation.dart';
 import '../../../core/widgets/kabulfit_brand_logo.dart';
 import '../../auth/application/auth_controller.dart';
-import '../../catalog/presentation/catalog_screen.dart';
 import '../../catalog/application/storefront_categories.dart';
+import '../../catalog/presentation/catalog_screen.dart';
 
 /// Editorial home screen of the approved KabulFit luxury-fashion showcase.
 /// Website hero/category assets render immediately; products stay live.
@@ -100,9 +100,7 @@ class HomeScreen extends ConsumerWidget {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          await ref.refresh(homeCatalogProvider.future);
-        },
+        onRefresh: () => ref.refresh(homeCatalogProvider.future),
         child: ListView(
           padding: const EdgeInsets.only(bottom: 30),
           children: [
@@ -161,26 +159,26 @@ class HomeScreen extends ConsumerWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: _EditorialHero(
-                  eyebrow: _copy(
-                    locale,
-                    'THE KABULFIT COLLECTION',
-                    'مجموعه کابل‌فیت',
-                    'د کابل فټ ټولګه',
-                  ),
-                  headline: _copy(
-                    locale,
-                    'Elegance rooted\nin tradition',
-                    'زیبایی ریشه‌دار\nدر اصالت',
-                    'ښکلا چې له\nدودونو راټوکېږي',
-                  ),
-                  caption: _copy(
-                    locale,
-                    'Discover authentic style, thoughtfully made.',
-                    'پوشاک اصیل را با ظرافت کشف کنید.',
-                    'اصیل لباسونه او ځانګړی هنر ومومئ.',
-                  ),
-                  onExplore: () => context.go('/shop'),
+                eyebrow: _copy(
+                  locale,
+                  'THE KABULFIT COLLECTION',
+                  'مجموعه کابل‌فیت',
+                  'د کابل فټ ټولګه',
                 ),
+                headline: _copy(
+                  locale,
+                  'Elegance rooted\nin tradition',
+                  'زیبایی ریشه‌دار\nدر اصالت',
+                  'ښکلا چې له\nدودونو راټوکېږي',
+                ),
+                caption: _copy(
+                  locale,
+                  'Discover authentic style, thoughtfully made.',
+                  'پوشاک اصیل را با ظرافت کشف کنید.',
+                  'اصیل لباسونه او ځانګړی هنر ومومئ.',
+                ),
+                onExplore: () => context.go('/shop'),
+              ),
             ),
             const SizedBox(height: 32),
             _SectionHeading(
@@ -209,11 +207,14 @@ class HomeScreen extends ConsumerWidget {
                     Expanded(
                       child: InkWell(
                         borderRadius: BorderRadius.circular(13),
-                        onTap: () => context.go('/shop?category=${category.slug}'),
+                        onTap: () =>
+                            context.go('/shop?category=${category.slug}'),
                         child: Column(
                           children: [
                             Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
                               child: CircleAvatar(
                                 radius: 35,
                                 backgroundColor: BrandColors.champagne,
@@ -363,7 +364,7 @@ class _EditorialHeroState extends State<_EditorialHero> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _timer?.cancel();
-    if (!MediaQuery.disableAnimationsOf(context) && TickerMode.of(context)) {
+    if (!MediaQuery.disableAnimationsOf(context) && TickerMode.valuesOf(context).enabled) {
       _timer = Timer.periodic(const Duration(seconds: 6), (_) {
         if (mounted) {
           setState(() => _slide = (_slide + 1) % storefrontHeroAssets.length);
@@ -391,7 +392,7 @@ class _EditorialHeroState extends State<_EditorialHero> {
               duration: const Duration(milliseconds: 450),
               layoutBuilder: (current, previous) => Stack(
                 fit: StackFit.expand,
-                children: [...previous, if (current != null) current],
+                children: [...previous, ?current],
               ),
               child: Image.asset(
                 storefrontHeroAssets[_slide],
@@ -553,7 +554,11 @@ class _EditorialProductCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      storefrontCategoryLabel(product.categorySlug, product.category, Localizations.localeOf(context).languageCode).toUpperCase(),
+                      storefrontCategoryLabel(
+                        product.categorySlug,
+                        product.category,
+                        Localizations.localeOf(context).languageCode,
+                      ).toUpperCase(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(

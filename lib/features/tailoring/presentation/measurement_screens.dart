@@ -386,8 +386,10 @@ class _NewMeasurementProfileScreenState
                           setState(() => saveError = error.toString());
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                                content: Text('Unable to save measurements: $error'),
+                              content: Text(
+                                'Unable to save measurements: $error',
                               ),
+                            ),
                           );
                         }
                       } finally {
