@@ -22,3 +22,5 @@ jobs:
           git diff -- lib test
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+
+# Re-run after correcting the guide's video ID parser.
