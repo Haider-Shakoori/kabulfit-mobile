@@ -364,7 +364,8 @@ class _EditorialHeroState extends State<_EditorialHero> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _timer?.cancel();
-    if (!MediaQuery.disableAnimationsOf(context) && TickerMode.valuesOf(context).enabled) {
+    if (!MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled) {
       _timer = Timer.periodic(const Duration(seconds: 6), (_) {
         if (mounted) {
           setState(() => _slide = (_slide + 1) % storefrontHeroAssets.length);

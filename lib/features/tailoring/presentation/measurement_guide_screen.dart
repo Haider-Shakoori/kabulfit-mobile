@@ -683,7 +683,6 @@ class _MeasurementGuideScreenState
   }
 }
 
-
 /// Construct only one native player, and only when the user requests playback.
 /// A new measurement or language changes the key and closes the old player.
 class _EmbeddedMeasurementVideo extends StatefulWidget {
@@ -744,9 +743,16 @@ class _EmbeddedMeasurementVideoState extends State<_EmbeddedMeasurementVideo> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.play_circle_fill, size: 54, color: Colors.white),
+                const Icon(
+                  Icons.play_circle_fill,
+                  size: 54,
+                  color: Colors.white,
+                ),
                 const SizedBox(height: 8),
-                Text(widget.playLabel, style: const TextStyle(color: Colors.white)),
+                Text(
+                  widget.playLabel,
+                  style: const TextStyle(color: Colors.white),
+                ),
               ],
             ),
           ),

@@ -31,6 +31,7 @@ class KabulFitGuideStep {
     'ps' => videoPs.isEmpty ? videoEn : videoPs,
     _ => videoEn,
   };
+
   /// Uses the website's canonical, Cloudflare-fronted domain first.
   String get imageUrl =>
       'https://kabulfit.com/images/kabulfit-base44/source/$image';
@@ -42,9 +43,11 @@ class KabulFitGuideStep {
 
   String? videoId(String locale) {
     final uri = Uri.tryParse(video(locale));
-    if (uri == null || uri.scheme != 'https' ||
+    if (uri == null ||
+        uri.scheme != 'https' ||
         !const {'www.youtube.com', 'youtube.com'}.contains(uri.host) ||
-        uri.pathSegments.length != 2 || uri.pathSegments.first != 'embed') {
+        uri.pathSegments.length != 2 ||
+        uri.pathSegments.first != 'embed') {
       return null;
     }
     final id = uri.pathSegments.last;
