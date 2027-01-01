@@ -63,9 +63,8 @@ class CartScreen extends ConsumerWidget {
                     Text(
                       strings.text('guestCartSubtitle'),
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: BrandColors.mutedInk,
-                          ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: BrandColors.mutedInk),
                     ),
                     const SizedBox(height: 36),
                     SizedBox(
@@ -173,9 +172,8 @@ class CartScreen extends ConsumerWidget {
                         children: [
                           Expanded(
                             child: Text(
-                              AppLocalizations.of(
-                                context,
-                              ).text('checkoutSubtotal'),
+                              AppLocalizations.of(context)
+                                  .text('checkoutSubtotal'),
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                           ),
@@ -288,9 +286,9 @@ class WishlistScreen extends ConsumerWidget {
                                       item['name']?.toString() ?? '',
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleMedium,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium,
                                     ),
                                     const SizedBox(height: 6),
                                     if (product != null)
@@ -309,9 +307,8 @@ class WishlistScreen extends ConsumerWidget {
                                               '/products/${Uri.encodeComponent(slug)}',
                                             ),
                                       child: Text(
-                                        switch (Localizations.localeOf(
-                                          context,
-                                        ).languageCode) {
+                                        switch (Localizations.localeOf(context)
+                                            .languageCode) {
                                           'fa' => 'انتخاب گزینه‌ها',
                                           'ps' => 'انتخابونه وټاکئ',
                                           _ => 'Choose options',
@@ -323,9 +320,8 @@ class WishlistScreen extends ConsumerWidget {
                                 ),
                               ),
                               IconButton(
-                                tooltip: AppLocalizations.of(
-                                  context,
-                                ).text('delete'),
+                                tooltip: AppLocalizations.of(context)
+                                    .text('delete'),
                                 onPressed: slug.isEmpty
                                     ? null
                                     : () => _mutate(
@@ -360,9 +356,8 @@ Future<void> _mutate(
     await request();
   } catch (error) {
     if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error.toString())));
     }
   }
 }
@@ -530,3 +525,4 @@ class _LuxuryCartLine extends ConsumerWidget {
     );
   }
 }
+
