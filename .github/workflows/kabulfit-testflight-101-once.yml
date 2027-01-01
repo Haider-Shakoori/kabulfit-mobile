@@ -1,0 +1,74 @@
+name: KabulFit TestFlight 1.0.1 release
+on:
+  push:
+    branches:
+      - fix/legacy-ui-cloudflare-performance
+    paths:
+      - '.github/workflows/kabulfit-testflight-101-once.yml'
+permissions:
+  contents: read
+jobs:
+  release:
+    uses: ./.github/workflows/testflight.yml
+    with:
+      publish: true
+    secrets: inherit
+  distribute:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install JWT dependencies
+        run: python3 -m venv "$RUNNER_TEMP/asc" && "$RUNNER_TEMP/asc/bin/pip" install 'PyJWT[crypto]==2.10.1'
+      - name: Assign new build and verify internal distribution
+        env:
+          ASC_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+          BUILD_NUMBER: ${{ needs.release.outputs.build_number }}
+        run: |
+          "$RUNNER_TEMP/asc/bin/python" - <<'PY'
+          import os,time,jwt,json,urllib.request,urllib.parse,urllib.error
+          token=jwt.encode({'iss':os.environ['ASC_ISSUER_ID'],'iat':int(time.time()),'exp':int(time.time())+600,'aud':'appstoreconnect-v1'},os.environ['ASC_PRIVATE_KEY'].replace('\\n','\n'),algorithm='ES256',headers={'kid':os.environ['ASC_KEY_ID'],'typ':'JWT'})
+          def request(path,params=None,method='GET',data=None):
+              url='https://api.appstoreconnect.apple.com/v1'+path
+              if params: url+='?'+urllib.parse.urlencode(params)
+              req=urllib.request.Request(url,headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},method=method,data=json.dumps(data).encode() if data is not None else None)
+              with urllib.request.urlopen(req,timeout=45) as res:
+                  raw=res.read()
+                  return json.loads(raw) if raw else None
+          app='6824028299'
+          num=os.environ['BUILD_NUMBER']
+          assert len(num)==12 and num.isdigit(), 'Unexpected build number'
+          for attempt in range(12):
+              rows=request('/builds',{'filter[app]':app,'filter[version]':num})['data']
+              if len(rows)==1 and rows[0]['attributes']['processingState']=='VALID': break
+              time.sleep(10)
+          else: raise SystemExit('Uploaded build did not become VALID')
+          build=rows[0]
+          version=request('/builds/'+build['id']+'/preReleaseVersion')['data']['attributes']['version']
+          assert version=='1.0.1', version
+          assert build['attributes'].get('usesNonExemptEncryption') is False, 'Encryption compliance unresolved'
+          groups=request('/apps/'+app+'/betaGroups',{'limit':200})['data']
+          matches=[g for g in groups if g['attributes'].get('name')=='KabulFit Internal Testers' and g['attributes'].get('isInternalGroup')]
+          assert len(matches)==1,'Existing internal testing group not found'
+          group=matches[0]
+          path='/betaGroups/'+group['id']
+          assigned=request(path+'/builds',{'limit':200})['data']
+          if not any(b['id']==build['id'] for b in assigned):
+              request(path+'/relationships/builds',method='POST',data={'data':[{'type':'builds','id':build['id']}]})
+          if not group['attributes'].get('hasAccessToAllBuilds'):
+              try:
+                  request(path,method='PATCH',data={'data':{'type':'betaGroups','id':group['id'],'attributes':{'hasAccessToAllBuilds':True}}})
+              except urllib.error.HTTPError as err:
+                  print('WARNING: Apple API refused automatic distribution setting; HTTP',err.code)
+          group=request(path)['data']
+          for attempt in range(12):
+              assigned=request(path+'/builds',{'limit':200})['data']
+              detail=request('/builds/'+build['id']+'/buildBetaDetail')['data']['attributes']
+              if any(b['id']==build['id'] for b in assigned) and detail.get('internalBuildState')=='IN_BETA_TESTING': break
+              time.sleep(10)
+          else: raise SystemExit('Build assignment or internal testing state not verified')
+          testers=request(path+'/betaTesters',{'limit':200})['data']
+          print('VERIFIED:',json.dumps({'version':version,'build':num,'processing':build['attributes']['processingState'],'nonExemptEncryption':build['attributes'].get('usesNonExemptEncryption'),'group':group['attributes']['name'],'automatic':group['attributes'].get('hasAccessToAllBuilds'),'assigned':True,'internalState':detail['internalBuildState'],'testerCount':len(testers)}))
+          PY

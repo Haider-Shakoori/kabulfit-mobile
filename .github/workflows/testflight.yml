@@ -9,6 +9,15 @@ on:
         type: boolean
         default: false
 
+  workflow_call:
+    inputs:
+      publish:
+        required: true
+        type: boolean
+    outputs:
+      build_number:
+        value: ${{ jobs.ios-testflight.outputs.build_number }}
+
 permissions:
   contents: read
 
@@ -21,6 +30,8 @@ jobs:
     name: Build signed iOS app
     runs-on: macos-26
     timeout-minutes: 90
+    outputs:
+      build_number: ${{ steps.build.outputs.build_number }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -179,11 +190,13 @@ jobs:
           PY
 
       - name: Build signed iOS IPA
+        id: build
         run: |
-          build_number=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          build_number=$(date -u +%Y%m%d%H%M)
+          echo "build_number=$build_number" >> "$GITHUB_OUTPUT"
           flutter build ipa --release \
             --target=lib/main_production.dart \
-            --build-name=1.0.0 \
+            --build-name=1.0.1 \
             --build-number="$build_number" \
             --dart-define=API_BASE_URL=https://kabulfit.com/api/v1 \
             --export-options-plist=ios/ExportOptions.plist
@@ -197,6 +210,23 @@ jobs:
             exit 1
           fi
           echo "path=$ipa_file" >> "$GITHUB_OUTPUT"
+
+      - name: Verify final IPA identity and version
+        env:
+          IPA_PATH: ${{ steps.ipa.outputs.path }}
+          EXPECTED_BUILD: ${{ steps.build.outputs.build_number }}
+        run: |
+          python3 - <<'PY'
+          import os, plistlib, zipfile
+          with zipfile.ZipFile(os.environ['IPA_PATH']) as archive:
+              path = next(p for p in archive.namelist() if p.startswith('Payload/') and p.count('/') == 2 and p.endswith('.app/Info.plist'))
+              info = plistlib.loads(archive.read(path))
+          assert info['CFBundleIdentifier'] == 'af.kabulfit.mobile'
+          assert info['CFBundleShortVersionString'] == '1.0.1'
+          assert info['CFBundleVersion'] == os.environ['EXPECTED_BUILD']
+          assert info.get('ITSAppUsesNonExemptEncryption') is False
+          print('Verified signed IPA:', info['CFBundleIdentifier'], info['CFBundleShortVersionString'], info['CFBundleVersion'])
+          PY
 
       - name: Upload to TestFlight (opt-in)
         if: ${{ inputs.publish }}
